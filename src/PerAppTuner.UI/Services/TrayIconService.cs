@@ -27,7 +27,7 @@ public sealed class TrayIconService : IDisposable
         _notifyIcon = new System.Windows.Forms.NotifyIcon
         {
             Icon = icon,
-            Text = "PerAppTuner",
+            Text = "PerAppTuner — Light and Sound obey the Apex.",
             Visible = true,
             ContextMenuStrip = _contextMenu
         };
@@ -65,7 +65,7 @@ public sealed class TrayIconService : IDisposable
         {
             _rulesEnabled = value;
             _toggleRulesItem.Checked = value;
-            _notifyIcon.Text = value ? "PerAppTuner" : "PerAppTuner (已暂停)";
+            _notifyIcon.Text = value ? "PerAppTuner — Light and Sound obey the Apex." : "PerAppTuner (已暂停)";
         }
     }
 

@@ -31,9 +31,15 @@
                             Width="80" Height="30" Margin="8,0,0,0"
                             Command="{Binding TogglePauseCommand}" />
                 </StackPanel>
-                <TextBlock Text="PerAppTuner"
-                           FontSize="16" FontWeight="Bold"
-                           HorizontalAlignment="Center" />
+                <StackPanel HorizontalAlignment="Center">
+                    <TextBlock Text="PerAppTuner"
+                               FontSize="16" FontWeight="Bold"
+                               HorizontalAlignment="Center" />
+                    <TextBlock Text="Light and Sound obey the Apex."
+                               FontSize="11" FontStyle="Italic"
+                               Foreground="Gray"
+                               HorizontalAlignment="Center" />
+                </StackPanel>
             </Grid>
         </Border>
 
