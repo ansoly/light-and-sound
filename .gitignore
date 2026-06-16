@@ -1,0 +1,39 @@
+# .NET
+bin/
+obj/
+*.user
+*.suo
+*.cache
+*.DotSettings.user
+.vs/
+
+# NuGet
+packages/
+*.nupkg
+
+# 发布输出
+publish/
+
+# 日志
+logs/
+*.log
+
+# 敏感文件
+github repository address.md
+
+# IDE
+.idea/
+*.swp
+*~
+
+# OS
+Thumbs.db
+.DS_Store
+Desktop.ini
+
+# 临时文件
+*.tmp
+*.temp
+
+# Claude local
+.claude/

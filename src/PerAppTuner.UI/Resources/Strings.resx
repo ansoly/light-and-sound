@@ -1,0 +1,158 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+
+  <!-- 托盘菜单 -->
+  <data name="Tray_EnableRules" xml:space="preserve">
+    <value>启用所有规则</value>
+  </data>
+  <data name="Tray_ActiveRules" xml:space="preserve">
+    <value>当前激活规则</value>
+  </data>
+  <data name="Tray_ActiveRules_None" xml:space="preserve">
+    <value>(无)</value>
+  </data>
+  <data name="Tray_OpenMain" xml:space="preserve">
+    <value>打开主界面</value>
+  </data>
+  <data name="Tray_Exit" xml:space="preserve">
+    <value>退出</value>
+  </data>
+  <data name="Tray_Paused" xml:space="preserve">
+    <value>PerAppTuner (已暂停)</value>
+  </data>
+
+  <!-- Flyout 快速面板 -->
+  <data name="Flyout_AudioSection" xml:space="preserve">
+    <value>音频设备</value>
+  </data>
+  <data name="Flyout_OutputDevices" xml:space="preserve">
+    <value>输出设备</value>
+  </data>
+  <data name="Flyout_InputDevices" xml:space="preserve">
+    <value>输入设备</value>
+  </data>
+  <data name="Flyout_SetDefault" xml:space="preserve">
+    <value>设为默认</value>
+  </data>
+  <data name="Flyout_BrightnessSection" xml:space="preserve">
+    <value>显示器亮度</value>
+  </data>
+  <data name="Flyout_RestoreDefault" xml:space="preserve">
+    <value>还原默认</value>
+  </data>
+  <data name="Flyout_Restored" xml:space="preserve">
+    <value>已还原默认</value>
+  </data>
+  <data name="Flyout_SaveDefaultHint" xml:space="preserve">
+    <value>请先去设置保存默认配置</value>
+  </data>
+
+  <!-- 主窗口 -->
+  <data name="Main_Title" xml:space="preserve">
+    <value>PerAppTuner</value>
+  </data>
+  <data name="Main_RulesTab" xml:space="preserve">
+    <value>规则</value>
+  </data>
+  <data name="Main_AudioDefaultTab" xml:space="preserve">
+    <value>音频默认</value>
+  </data>
+  <data name="Main_BrightnessDefaultTab" xml:space="preserve">
+    <value>亮度默认</value>
+  </data>
+  <data name="Main_HotkeysTab" xml:space="preserve">
+    <value>快捷键</value>
+  </data>
+  <data name="Main_AboutTab" xml:space="preserve">
+    <value>关于</value>
+  </data>
+
+  <!-- 规则编辑器 -->
+  <data name="RuleEditor_Title" xml:space="preserve">
+    <value>编辑规则</value>
+  </data>
+  <data name="RuleEditor_Name" xml:space="preserve">
+    <value>规则名称</value>
+  </data>
+  <data name="RuleEditor_App" xml:space="preserve">
+    <value>关联应用</value>
+  </data>
+  <data name="RuleEditor_AudioDevice" xml:space="preserve">
+    <value>音频设备</value>
+  </data>
+  <data name="RuleEditor_Brightness" xml:space="preserve">
+    <value>亮度</value>
+  </data>
+  <data name="RuleEditor_Save" xml:space="preserve">
+    <value>保存</value>
+  </data>
+  <data name="RuleEditor_Cancel" xml:space="preserve">
+    <value>取消</value>
+  </data>
+  <data name="RuleEditor_Delete" xml:space="preserve">
+    <value>删除</value>
+  </data>
+  <data name="RuleEditor_DeleteConfirm" xml:space="preserve">
+    <value>确认删除此规则？</value>
+  </data>
+
+  <!-- 快捷键 -->
+  <data name="Hotkey_ToggleAudio" xml:space="preserve">
+    <value>切换音频面板</value>
+  </data>
+  <data name="Hotkey_ToggleBrightness" xml:space="preserve">
+    <value>切换亮度面板</value>
+  </data>
+  <data name="Hotkey_RestoreAudio" xml:space="preserve">
+    <value>还原音频默认</value>
+  </data>
+  <data name="Hotkey_RestoreBrightness" xml:space="preserve">
+    <value>还原亮度默认</value>
+  </data>
+  <data name="Hotkey_PauseAll" xml:space="preserve">
+    <value>暂停所有规则</value>
+  </data>
+  <data name="Hotkey_Conflict" xml:space="preserve">
+    <value>与已有快捷键冲突，请重新绑定</value>
+  </data>
+  <data name="Hotkey_ResetDefault" xml:space="preserve">
+    <value>恢复默认</value>
+  </data>
+
+  <!-- 通用 -->
+  <data name="Common_OK" xml:space="preserve">
+    <value>确定</value>
+  </data>
+  <data name="Common_Yes" xml:space="preserve">
+    <value>是</value>
+  </data>
+  <data name="Common_No" xml:space="preserve">
+    <value>否</value>
+  </data>
+  <data name="Common_Close" xml:space="preserve">
+    <value>关闭</value>
+  </data>
+
+  <!-- 错误与提示 -->
+  <data name="Error_SwitchAudio" xml:space="preserve">
+    <value>音频切换失败：{0}</value>
+  </data>
+  <data name="Error_SwitchBrightness" xml:space="preserve">
+    <value>亮度调节失败：{0}</value>
+  </data>
+  <data name="Notify_DeviceRemoved" xml:space="preserve">
+    <value>设备已拔出，已切至 {0}</value>
+  </data>
+</root>

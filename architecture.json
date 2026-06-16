@@ -1,0 +1,518 @@
+{
+  "document": {
+    "name": "PerAppTuner Architecture & Development Plan",
+    "version": "0.1.0",
+    "based_on_prd": "docs/PRD.json v0.2.0",
+    "purpose": "为 AI 代理与脚本提供机器可读的架构评审结论、技术栈定案、模块边界与分阶段开发计划。"
+  },
+
+  "architecture_decisions": {
+    "summary": "以下 12 项为终审决策，已锁定不可回退。每条决策明确了选型结果、实现约束、与关联的风险编号。",
+    "decisions": [
+      {
+        "id": "AD-01",
+        "topic": "UI 框架",
+        "status": "LOCKED",
+        "decision": "WPF (.NET 9) + System.Windows.Forms 互操作（托盘 NotifyIcon）。",
+        "constraints": [
+          "Flyout 快速面板用 WPF 原生 Popup 控件，不许为了性能切 WinForms",
+          "启动时预加载 Flyout XAML 资源（BAML），避免首弹出 GC 停顿超过 100ms",
+          "NotifyIcon 通过 System.Windows.Forms.NotifyIcon 实现，单例托管在 CompositionRoot"
+        ],
+        "reasoning": "WPF 的 Data Binding / MVVM 基础设施成熟度远超 WinForms；XAML 启动开销可通过 BAML 预编译 + DI 懒加载控制在 150ms 以内。混合依赖不可避免，取舍接受。",
+        "related_risks": ["R7"]
+      },
+      {
+        "id": "AD-02",
+        "topic": "音频切换 API",
+        "status": "LOCKED",
+        "decision": "枚举/音量 = NAudio 2.2.x；默认设备切换 = Microsoft.Windows.CsWin32 源生成 IPolicyConfig COM 绑定。",
+        "constraints": [
+          "NAudio 仅用于 MMDeviceEnumerator + IAudioEndpointVolume，禁止通过 NAudio 做任何 WASAPI 流操作",
+          "IPolicyConfig::SetDefaultEndpoint 方法签名由 CsWin32 从 Windows SDK metadata 自动生成，禁止手写 [ComImport]/[Guid]",
+          "封装在 PolicyConfigAudioController 内，对外只暴露 IAudioController 接口"
+        ],
+        "reasoning": "手写 COM interop 在 Win11 不同子版本间接口 GUID/方法序可能漂移，CsWin32 源生成跟随 Windows SDK 元数据自动适配。",
+        "related_risks": ["R2"]
+      },
+      {
+        "id": "AD-03",
+        "topic": "亮度 API",
+        "status": "LOCKED",
+        "decision": "主路径 = Dxva2 P/Invoke（DDC/CI HighLevel → LowLevel 双路径）；兜底 = GDI SetDeviceGammaRamp。",
+        "constraints": [
+          "DDC 调用链：EnumDisplayMonitors → GetPhysicalMonitorsFromHMONITOR → GetMonitorBrightness/SetMonitorBrightness → DestroyPhysicalMonitors",
+          "每次调光前 sleep 50ms 避让 GPU 驱动的 EDID 查询周期",
+          "Gamma 兜底时，在 UI 显示 '色彩可能轻微偏差' 提示",
+          "封装在 DdcDisplayController + GammaDisplayController 内，由 CompositeDisplayController 管理降级状态机"
+        ],
+        "reasoning": "Dxva2 是微软文档化的显示器亮度 API；Monitorian 已验证该方案在主流外接显示器上 95%+ 可用。Gamma 仅作最后防线。",
+        "related_risks": ["R1", "R6"]
+      },
+      {
+        "id": "AD-04",
+        "topic": "进程监测",
+        "status": "LOCKED",
+        "decision": "主路径 = WMI ManagementEventWatcher（__InstanceCreationEvent / __InstanceDeletionEvent）；降级 = 1500ms 轮询 Process.GetProcessesByName。",
+        "constraints": [
+          "启动时探测 WMI 可用性（尝试创建 ManagementScope 连接 root\\CIMV2，超时 2s），失败即进入轮询模式",
+          "事件回调在 MTA 线程池线程触发，必须通过 SynchronizationContext.Post 回到主线程再调用 IRuleEngine",
+          "订阅/退订的所有路径都包裹 try-catch，WMI 事件监听器失联时自动降级到轮询"
+        ],
+        "reasoning": "WMI 事件是 Windows 桌面进程监测的最优解（零延迟），但 Windows 10/11 家庭版和部分 OEM 精简版会禁用 WMI 服务。",
+        "related_risks": ["R3"]
+      },
+      {
+        "id": "AD-05",
+        "topic": "配置加密方案",
+        "status": "LOCKED",
+        "decision": "System.Text.Json（源生成）明文存储规则数据；DPAPI ProtectedData.Protect/Unprotect 保护敏感字段（设备硬件 ID、快捷键绑定）。",
+        "constraints": [
+          "敏感字段在 JSON 中存储为 Base64 编码的 DPAPI blob，JSON key 后缀 '_encrypted' 标记",
+          "DPAPI scope = CurrentUser，无需手动管理密钥",
+          "规则数据（进程名、亮度值、设备名）不加密，保持配置文件人类可读便于排查",
+          "IConfigStore 内部由 DpapiProtectedStore 代理，对外透明"
+        ],
+        "reasoning": "AES 方案的同进程密钥管理形同虚设，增加复杂度无实际安全收益。DPAPI 利用 Windows 用户凭证推导密钥，是桌面上最务实的方案。",
+        "related_risks": []
+      },
+      {
+        "id": "AD-06",
+        "topic": "开机自启",
+        "status": "LOCKED",
+        "decision": "主方案 = Task Scheduler（登录时触发，延迟 30 秒，仅在 AC 电源时运行）；兜底 = HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run。",
+        "constraints": [
+          "任务计划以当前用户身份创建，最高可用运行级别",
+          "延迟 30 秒确保系统服务完全就绪后再启动",
+          "自启开关在 UI 中为单选：Task Scheduler 优先，失败后尝试 Run 键",
+          "封装在 IAutoStartProvider 内，TaskSchedulerAutoStartProvider 实现"
+        ],
+        "reasoning": "HKCU\\Run 在 Windows 11 + Microsoft Defender 下被标记为 '启动影响'，用户可能在任务管理器中手动禁用导致软件失踪。",
+        "related_risks": []
+      },
+      {
+        "id": "AD-07",
+        "topic": "MVVM / DI 框架",
+        "status": "LOCKED",
+        "decision": "CommunityToolkit.Mvvm 8.x + Microsoft.Extensions.DependencyInjection + Microsoft.Extensions.Hosting。",
+        "constraints": [
+          "所有 ViewModel 继承 ObservableObject，属性通过 [ObservableProperty] 源生成",
+          "事件总线 = WeakReferenceMessenger（CommunityToolkit.Mvvm.Messaging）",
+          "DI 容器通过 Generic Host 引导，WPF App.OnStartup 中解析 CompositionRoot"
+        ],
+        "reasoning": "CommunityToolkit.Mvvm 是 Microsoft 官方维护的轻量库，零额外依赖，源生成器消除 INotifyPropertyChanged 模板代码。",
+        "related_risks": []
+      },
+      {
+        "id": "AD-08",
+        "topic": "日志框架",
+        "status": "LOCKED",
+        "decision": "Serilog 4.x + Serilog.Sinks.File（按天滚动，formatter = CompactJsonFormatter，保留 7 天）。",
+        "constraints": [
+          "Main 函数第一行即初始化 Serilog（SelfLog 重定向到 Debug 输出）",
+          "日志级别通过 appsettings.json 控制，默认 Information；发布版本关闭 Debug",
+          "RuleEngine、DisplayController、AudioController 的所有外部调用入口都记录结构化日志",
+          "日志路径: %AppData%/PerAppTuner/logs/app-YYYYMMDD.log"
+        ],
+        "reasoning": "Serilog 是 .NET 生态事实标准的结构化日志库，按天滚动 + 保留上限防止磁盘占满。",
+        "related_risks": []
+      },
+      {
+        "id": "AD-09",
+        "topic": "单实例保护",
+        "status": "LOCKED",
+        "decision": "Global\\PerAppTuner_Mutex 全局 Mutex + NamedPipe (PerAppTuner_Pipe) 转发命令。",
+        "constraints": [
+          "启动时 try Mutex.WaitOne(0)，失败则通过 NamedPipeClientStream 发送 'SHOW_MAIN_WINDOW' 并退出",
+          "主实例在后台线程监听 NamedPipeServerStream，收到消息后 Dispatcher.Invoke 上前台",
+          "Mutex 名称包含版本号后缀，防止不同版本同时运行"
+        ],
+        "reasoning": "Mutex + NamedPipe 是 Windows 桌面应用单实例的标准范式。双开导致规则重复触发、亮度互相覆盖的风险不可接受。",
+        "related_risks": []
+      },
+      {
+        "id": "AD-10",
+        "topic": "进程资源管理",
+        "status": "LOCKED",
+        "decision": "启动后主进程设置 ProcessPriorityClass.BelowNormal，不做 ProcessorAffinity 绑定。",
+        "constraints": [
+          "仅设置优先级，不绑定单核（Affinity 在多核 CPU 上实际增加延迟而非降低）",
+          "UI 线程保持 Normal 优先级，仅在后台服务线程池降低"
+        ],
+        "reasoning": "托盘应用不应与前台应用抢 CPU；BelowNormal 确保音频/视频/游戏前台运行时不被调度器抢占。去掉 Affinity 绑定，多核环境反而更优。",
+        "related_risks": []
+      },
+      {
+        "id": "AD-11",
+        "topic": ".NET 运行时版本",
+        "status": "LOCKED",
+        "decision": ".NET 9 (net9.0-windows) + Self-contained 发布。",
+        "constraints": [
+          "不许回退到 .NET 8",
+          "TargetFramework = net9.0-windows，OS 最低支持 Win10 21H2（Build 19044）",
+          "CsWin32 NuGet 版本锁定 0.3.x（minor 自动升级，major 不升）"
+        ],
+        "reasoning": ".NET 9 是 .NET 8 之后首个 LTS 前的 STS，CsWin32 1.0 起正式支持。Native AOT 为未来减小产物体积留余地。",
+        "related_risks": []
+      },
+      {
+        "id": "AD-12",
+        "topic": "代码签名",
+        "status": "LOCKED",
+        "decision": "v1.0 不签名，v1.1 评估 EV 证书。",
+        "constraints": [
+          "M4.1 发布时不签名，发布说明明确提示 SmartScreen 操作步骤",
+          "GitHub Releases 上提供 SHA256 checksum",
+          "提前将 v1.0 二进制提交 Microsoft Defender / VirusTotal 白名单"
+        ],
+        "reasoning": "EV 证书年均 ¥2000-4000，v1 阶段无收益不足以覆盖成本。AV 误报通过 VirusTotal 提交白名单缓解。",
+        "related_risks": ["R4"]
+      }
+    ]
+  },
+
+  "finalized_tech_stack": {
+    "runtime": {
+      "framework": ".NET 9",
+      "language": "C# 13",
+      "ui": "WPF 9 (含 System.Windows.Forms 互操作)",
+      "lang_version": "latest"
+    },
+    "core_libraries": [
+      {"name": "CommunityToolkit.Mvvm", "version": "8.x", "purpose": "MVVM 基础设施、源生成 INotifyPropertyChanged、消息总线"},
+      {"name": "Microsoft.Extensions.DependencyInjection", "version": "9.x", "purpose": "IoC 容器"},
+      {"name": "Microsoft.Extensions.Hosting", "version": "9.x", "purpose": "后台服务托管（规则引擎、热键监听、进程监测）"},
+      {"name": "Serilog + Serilog.Sinks.File", "version": "4.x", "purpose": "结构化日志，按天滚动"},
+      {"name": "System.Text.Json + Source Generators", "version": ".NET 内置", "purpose": "配置序列化，源生成避免反射"},
+      {"name": "NAudio", "version": "2.2.x", "purpose": "MMDevice 枚举、IAudioEndpointVolume 音量控制"},
+      {"name": "Microsoft.Windows.CsWin32", "version": "0.3.x", "purpose": "源生成 IPolicyConfig / Dxva2 / user32 P/Invoke 与 COM 绑定"},
+      {"name": "System.Management", "version": "9.x", "purpose": "WMI 事件订阅（仅 Windows）"}
+    ],
+    "test_libraries": [
+      {"name": "xUnit", "purpose": "测试框架"},
+      {"name": "Moq", "purpose": "接口 mock（IProcessMonitor / IAudioController / IDisplayController）"},
+      {"name": "FluentAssertions", "purpose": "可读断言"}
+    ],
+    "build_and_distribution": [
+      {"name": "dotnet publish (Single-file, self-contained, win-x64)", "purpose": "M1+ 默认产物"},
+      {"name": "Inno Setup 6", "purpose": "M4 制作安装包（可选）"},
+      {"name": "GitHub Actions", "purpose": "M3+ CI：build + test + 发布草稿"}
+    ],
+    "code_signing": "M4 评估，v1 不强制"
+  },
+
+  "project_structure": {
+    "solution": "PerAppTuner.sln",
+    "projects": [
+      {
+        "name": "PerAppTuner.Core",
+        "type": "Class Library",
+        "target": "net9.0-windows",
+        "responsibility": "所有非 UI 逻辑：进程监测、规则引擎、音频/亮度控制接口与实现、配置存储、事件总线。零 UI 依赖，便于单测。",
+        "key_interfaces": [
+          "IProcessMonitor",
+          "IRuleEngine",
+          "IAudioController",
+          "IDisplayController",
+          "IConfigStore",
+          "IHotkeyService",
+          "IAutoStartProvider"
+        ]
+      },
+      {
+        "name": "PerAppTuner.Infrastructure",
+        "type": "Class Library",
+        "target": "net9.0-windows",
+        "responsibility": "Core 接口的 Windows 实现：WMI 监测、NAudio + IPolicyConfig 切换、DDC P/Invoke、Task Scheduler 自启。",
+        "references": ["PerAppTuner.Core"]
+      },
+      {
+        "name": "PerAppTuner.UI",
+        "type": "WPF Application",
+        "target": "net9.0-windows",
+        "responsibility": "托盘、Flyout 快速面板、主窗口、规则编辑器、设置窗口。",
+        "references": ["PerAppTuner.Core", "PerAppTuner.Infrastructure"]
+      },
+      {
+        "name": "PerAppTuner.Tests",
+        "type": "xUnit Test Project",
+        "target": "net9.0-windows",
+        "responsibility": "Core 逻辑单测、规则引擎状态机单测、配置序列化往返测试。",
+        "references": ["PerAppTuner.Core", "PerAppTuner.Infrastructure"]
+      }
+    ],
+    "directory_layout": {
+      "src/PerAppTuner.Core/": [
+        "Abstractions/  (I*.cs)",
+        "Models/        (Rule.cs, AudioConfig.cs, BrightnessConfig.cs, HotkeyBinding.cs)",
+        "Services/      (RuleEngine.cs, DefaultConfigStore.cs)",
+        "Events/        (RuleActivatedEvent.cs, RuleDeactivatedEvent.cs)",
+        "Messaging/     (AppMessenger.cs, AppMessage.cs)"
+      ],
+      "src/PerAppTuner.Infrastructure/": [
+        "Windows/Process/WmiProcessMonitor.cs",
+        "Windows/Process/PollingProcessMonitor.cs",
+        "Windows/Audio/PolicyConfigAudioController.cs",
+        "Windows/Audio/NaudioDeviceEnumerator.cs",
+        "Windows/Display/DdcDisplayController.cs",
+        "Windows/Display/GammaDisplayController.cs",
+        "Windows/Hotkey/User32HotkeyService.cs",
+        "Windows/AutoStart/TaskSchedulerAutoStart.cs",
+        "Windows/Persistence/DpapiProtectedStore.cs"
+      ],
+      "src/PerAppTuner.UI/": [
+        "App.xaml",
+        "Tray/                (TrayIcon.cs, QuickFlyout.xaml)",
+        "Views/               (MainWindow.xaml, RuleEditorWindow.xaml, HotkeySettingsWindow.xaml, FirstRunGuideWindow.xaml)",
+        "ViewModels/          (MainViewModel.cs, RuleEditorViewModel.cs, ...)",
+        "Converters/",
+        "Resources/"
+      ]
+    }
+  },
+
+  "key_abstractions": {
+    "IProcessMonitor": {
+      "purpose": "统一进程事件来源",
+      "methods": ["Start()", "Stop()", "event ProcessStarted(string name, int pid)", "event ProcessStopped(string name, int pid)"]
+    },
+    "IRuleEngine": {
+      "purpose": "规则匹配、状态机、激活去重、latest-wins 协调",
+      "responsibilities": [
+        "订阅 IProcessMonitor 事件",
+        "激活去重：同一 ruleId 只能有一个激活实例",
+        "维护激活栈，退出时判断栈顶决定是否还原",
+        "发出 RuleActivated / RuleDeactivated 消息"
+      ]
+    },
+    "IAudioController": {
+      "purpose": "音频设备查询、切换、音量",
+      "methods": ["GetDevices()", "GetDefault()", "SetDefault(deviceId, role)", "GetVolume(deviceId)", "SetVolume(deviceId, 0-100)", "SaveCurrentAsDefault()", "RestoreDefault()"]
+    },
+    "IDisplayController": {
+      "purpose": "显示器亮度调节",
+      "methods": ["GetMonitors()", "GetBrightness(monitorId)", "SetBrightness(monitorId, 0-100)", "GetCurrentMode(monitorId)", "SaveCurrentAsDefault()", "RestoreDefault()"]
+    },
+    "IConfigStore": {
+      "purpose": "配置读写",
+      "methods": ["Load<T>(string key)", "Save<T>(string key, T value)", "GetDefaultProfiles()", "SetDefaultProfiles(...)"]
+    },
+    "IHotkeyService": {
+      "purpose": "全局快捷键注册",
+      "methods": ["Register(HotkeyBinding)", "Unregister(HotkeyBinding)", "event HotkeyPressed(string actionId)"]
+    },
+    "IAutoStartProvider": {
+      "purpose": "开机自启",
+      "methods": ["IsEnabled()", "Enable()", "Disable()"]
+    }
+  },
+
+  "development_plan": {
+    "phases": [
+      {
+        "id": "M1.0",
+        "name": "基础设施搭建",
+        "duration_days": 2,
+        "depends_on": [],
+        "deliverables": [
+          "PerAppTuner.sln + 4 个项目骨架",
+          "DI/Hosting 启动配置（Generic Host + WPF Startup）",
+          "Serilog 接入（文件按天滚动）",
+          "单实例 Mutex + NamedPipe",
+          "托盘 NotifyIcon 最小可运行（右键菜单：打开/退出）",
+          "首次启动引导窗口占位"
+        ],
+        "exit_criteria": [
+          "运行 PerAppTuner.UI 出现托盘图标",
+          "第二次启动时将第一次的托盘窗口提到前台后退出",
+          "logs/app-YYYYMMDD.log 正常输出"
+        ]
+      },
+      {
+        "id": "M1.1",
+        "name": "手动音频面板 (F10)",
+        "duration_days": 3,
+        "depends_on": ["M1.0"],
+        "deliverables": [
+          "IAudioController + PolicyConfigAudioController 实现",
+          "NAudioDeviceEnumerator 枚举",
+          "QuickFlyout.xaml 音频区块（设备列表 + 音量条 + 设为默认）",
+          "保存当前音频为默认（SaveCurrentAsDefault）"
+        ],
+        "exit_criteria": [
+          "托盘左键弹出 Flyout，列出所有输出/输入设备",
+          "点击设备切换默认音频成功（< 1s）",
+          "调整音量条生效"
+        ]
+      },
+      {
+        "id": "M1.2",
+        "name": "手动亮度面板 (F11)",
+        "duration_days":3,
+        "depends_on": ["M1.0"],
+        "parallel_with": ["M1.1"],
+        "deliverables": [
+          "IDisplayController + DdcDisplayController 实现（HighLevel + LowLevel 双路径）",
+          "GammaDisplayController 兜底实现",
+          "调光三级降级状态机",
+          "QuickFlyout.xaml 亮度区块（每显示器一行滑块）",
+          "保存当前亮度为默认"
+        ],
+        "exit_criteria": [
+          "Flyout 显示所有外接显示器 + 当前亮度",
+          "拖动滑块 95% 概率生效（AC6）",
+          "DDC 失败自动降级 Gamma，UI 显示当前模式"
+        ]
+      },
+      {
+        "id": "M1.3",
+        "name": "一键还原默认 + 进程监测 (F1 + F12)",
+        "duration_days": 3,
+        "depends_on": ["M1.1", "M1.2"],
+        "deliverables": [
+          "IProcessMonitor + WmiProcessMonitor（带 Polling 降级）",
+          "IRuleEngine 骨架（暂时只暴露手动触发入口）",
+          "一键还原默认按钮（音频 + 亮度）",
+          "QuickFlyout 整合：音频区 + 亮度区 + 一键还原按钮"
+        ],
+        "exit_criteria": [
+          "AC11: 一键还原 1s 内完成",
+          "手动指定一个进程名触发规则，音频/亮度切换正常",
+          "WMI 不可用时降级到轮询不崩溃"
+        ]
+      },
+      {
+        "id": "M1",
+        "name": "M1 验收",
+        "duration_days": 1,
+        "depends_on": ["M1.3"],
+        "deliverables": [
+          "M1 内部演示包（单文件 exe）",
+          "完成 M1 自测报告（对照 PRD F1/F10/F11/F12 + AC9/AC11/AC12）"
+        ],
+        "exit_criteria": ["AC9、AC11、AC12 通过"]
+      },
+      {
+        "id": "M2.1",
+        "name": "自动化规则 (F2 + F3 + F4)",
+        "duration_days": 4,
+        "depends_on": ["M1"],
+        "deliverables": [
+          "Rule 模型 + 配置 schema + System.Text.Json 源生成",
+          "IConfigStore + DpapiProtectedStore 加密敏感字段",
+          "IRuleEngine 完整实现：激活去重、激活栈、latest-wins 协调",
+          "MainWindow 规则列表 + RuleEditorWindow 编辑器",
+          "F5 应用选择器（开始菜单扫描 + 进程列表）"
+        ],
+        "exit_criteria": [
+          "AC1: 规则触发 1s 内完成切换",
+          "AC2: 同进程多实例只触发 1 次",
+          "AC3: 单进程退出正确还原",
+          "AC4: 双进程切换 latest-wins",
+          "AC5: 后台不还原"
+        ]
+      },
+      {
+        "id": "M2.2",
+        "name": "全局快捷键 (F9)",
+        "duration_days": 2,
+        "depends_on": ["M1.3"],
+        "deliverables": [
+          "IHotkeyService + User32HotkeyService（P/Invoke RegisterHotKey）",
+          "5 个默认绑定 + 冲突检测",
+          "HotkeySettingsWindow 绑定重设"
+        ],
+        "exit_criteria": [
+          "AC10: 全局快捷键在所有前台应用下都能触发",
+          "冲突时提示用户重新绑定"
+        ]
+      },
+      {
+        "id": "M2",
+        "name": "M2 验收",
+        "duration_days": 1,
+        "depends_on": ["M2.1", "M2.2"],
+        "deliverables": ["M2 演示包", "M2 自测报告"],
+        "exit_criteria": ["M1+M2 全部 AC 通过（除 M3/M4 相关）"]
+      },
+      {
+        "id": "M3.1",
+        "name": "完善（F7+F8+首次启动引导）",
+        "duration_days": 3,
+        "depends_on": ["M2"],
+        "deliverables": [
+          "IAutoStartProvider + TaskSchedulerAutoStartProvider",
+          "FirstRunGuideWindow 引导保存默认",
+          "日志导出 zip 功能",
+          "设置窗口：自启开关、诊断导出"
+        ],
+        "exit_criteria": ["F7/F8 AC 通过"]
+      },
+      {
+        "id": "M4.1",
+        "name": "健壮性与发布",
+        "duration_days": 5,
+        "depends_on": ["M3.1"],
+        "deliverables": [
+          "热插拔监听（WM_DISPLAYCHANGE / WM_DEVICECHANGE）",
+          "休眠唤醒自愈（PowerModeChanged）",
+          "进程优先级 BelowNormal + 单核亲和",
+          "单文件 publish 配置 + Inno Setup 安装包（可选）",
+          "CI workflow（GitHub Actions）",
+          "v1.0.0 发布说明"
+        ],
+        "exit_criteria": [
+          "AC7 热插拔、AC8 暂停、AC9 性能",
+          "M3/M4 AC 全部通过"
+        ]
+      }
+    ],
+    "total_duration_days": 27,
+    "critical_path": ["M1.0", "M1.1", "M1.2", "M1.3", "M1", "M2.1", "M2.2", "M2", "M3.1", "M4.1"],
+    "parallelizable": [["M1.1", "M1.2"]]
+  },
+
+  "risks_and_mitigations": [
+    {"id": "R1", "risk": "DDC 在不同显示器/线缆/驱动下稳定性差异极大", "impact": "high", "mitigation": "三级降级 + 重试 + 节流 + 滑动期间不发指令", "owner": "M1.2"},
+    {"id": "R2", "risk": "IPolicyConfig COM 接口在未来 Win 版本可能变更", "impact": "medium", "mitigation": "CsWin32 源生成绑定版本钉死；每月 Windows 更新后回归测试", "owner": "M1.1"},
+    {"id": "R3", "risk": "WMI 服务在某些环境被禁用导致规则失效", "impact": "medium", "mitigation": "启动检测 + 自动降级轮询", "owner": "M1.3"},
+    {"id": "R4", "risk": "AV 误报（unsigned exe + P/Invoke）", "impact": "high", "mitigation": "M4 代码签名；提前提交 VirusTotal 厂商白名单", "owner": "M4.1"},
+    {"id": "R5", "risk": "全局快捷键与 Intel/AMD/NVIDIA 驱动快捷键冲突", "impact": "low", "mitigation": "默认绑定避开常见厂商组合；冲突检测提示重绑", "owner": "M2.2"},
+    {"id": "R6", "risk": "Gamma 调光在 Win11 24H2 进一步收紧导致降级路径失效", "impact": "medium", "mitigation": "M4 增加 LCD 笔记本内置屏 WMI 调光路径作为第二兜底（仅对内置屏）", "owner": "M4.1"},
+    {"id": "R7", "risk": "DPI 缩放下 Flyout 布局错位", "impact": "low", "mitigation": "WPF Per-Monitor V2 DPI 感知；M3 起回归测试", "owner": "M3.1"}
+  ],
+
+  "testing_strategy": {
+    "unit_tests": [
+      "RuleEngine 状态机：覆盖激活/去激活/latest-wins/激活栈",
+      "ConfigStore 序列化往返（含 DPAPI 字段）",
+      "ProcessMonitor 抽象：mock 事件源",
+      "AudioController / DisplayController：mock + 接口测试"
+    ],
+    "integration_tests": [
+      "WMI 真实事件触发（启动/退出 calc.exe 验证）",
+      "音频切换真实设备（前提：测试机多设备）",
+      "DDC 调光真实显示器"
+    ],
+    "manual_smoke": [
+      "M1/M2/M3/M4 阶段性人工演示清单",
+      "AC 验收 Checklist（M4 末轮全量回归）"
+    ],
+    "ci": "M3.1 接入 GitHub Actions：restore + build + test，单文件 publish 产出 artifact"
+  },
+
+  "distribution_strategy": {
+    "primary": "dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true",
+    "installer": "Inno Setup 6 脚本（可选，v1.1 引入）",
+    "auto_update": "v1 不做；M4.1 预留接口（IUpdateChecker）",
+    "channel": "GitHub Releases（无需官网）",
+    "code_signing": "v1.1 评估 EV 证书"
+  },
+
+  "open_questions_for_pm": [
+    {"id": "Q-PM-1", "question": "v1 是否要内置 EULA/隐私政策弹窗？（影响 M3 引导流程）", "default": "是，GDPR/合规保险"},
+    {"id": "Q-PM-2", "question": "托盘 Flyout 是否需要支持主题（亮/暗）？", "default": "M1 先跟随系统，v1.1 显式切换"},
+    {"id": "Q-PM-3", "question": "v1 是否要支持命令行参数（静默启动/打开主窗口/导出诊断）？", "default": "支持，开销极小收益大"},
+    {"id": "Q-PM-4", "question": "是否提供便携版（绿色版，不写注册表/ProgramData）？", "default": "M4.1 提供，扩展名 .zip"}
+  ]
+}

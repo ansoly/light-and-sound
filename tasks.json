@@ -1,0 +1,1136 @@
+{
+  "document": {
+    "name": "PerAppTuner Task Breakdown",
+    "version": "1.0.0",
+    "based_on": ["docs/PRD.json v0.2.0", "docs/architecture.json v0.1.0"],
+    "purpose": "将 M1.0~M4.1 拆为可直接分派执行的小颗粒任务，每任务含独立验收标准。供 AI 代理与人类开发者混编使用。"
+  },
+
+  "task_conventions": {
+    "id_format": "T{phase_seq}-{three_digit}（如 T1-001）",
+    "status_values": ["pending", "in_progress", "done", "blocked"],
+    "executor_values": ["ai", "human", "either"],
+    "estimate_unit": "hours",
+    "acceptance_format": "可验证的布尔条件列表，all must pass"
+  },
+
+  "tasks": [
+
+    "───────────────────────────── M1.0 基础设施搭建 (2天) ─────────────────────────────",
+
+    {
+      "id": "T1-001",
+      "phase": "M1.0",
+      "title": "创建 .NET Solution 与 4 个 C# 工程骨架",
+      "description": "用 dotnet CLI 创建 PerAppTuner.sln，包含 Core（Class Library）、Infrastructure（Class Library）、UI（WPF）、Tests（xUnit）四个项目。设置项目引用关系与 TargetFramework=net9.0-windows。",
+      "acceptance_criteria": [
+        "dotnet build 在根目录执行无错误",
+        "UI 项目引用 Infrastructure；Infrastructure 引用 Core；Tests 引用 Core 和 Infrastructure",
+        "所有 csproj 的 TargetFramework 为 net9.0-windows",
+        "Core 项目的 csproj 中不含任何 UI 框架引用（WPF/WinForms）"
+      ],
+      "depends_on": [],
+      "estimated_hours": 1,
+      "executor": "ai",
+      "tags": ["scaffold", "dotnet"],
+      "output_files": [
+        "PerAppTuner.sln",
+        "src/PerAppTuner.Core/PerAppTuner.Core.csproj",
+        "src/PerAppTuner.Infrastructure/PerAppTuner.Infrastructure.csproj",
+        "src/PerAppTuner.UI/PerAppTuner.UI.csproj",
+        "tests/PerAppTuner.Tests/PerAppTuner.Tests.csproj"
+      ]
+    },
+
+    {
+      "id": "T1-002",
+      "phase": "M1.0",
+      "title": "安装 NuGet 依赖（Serilog + Hosting + CommunityToolkit）",
+      "description": "每个项目添加 architecture.json 中定案的 NuGet 包。Core 引用 CommunityToolkit.Mvvm + MS.DI；Infrastructure 引用 NAudio + CsWin32 + System.Management + Serilog；UI 引用 MS.Hosting + Serilog.Sinks.File。Tests 引用 xUnit + Moq + FluentAssertions。",
+      "acceptance_criteria": [
+        "dotnet restore 无错误",
+        "dotnet list package 输出包含: CommunityToolkit.Mvvm (>=8.0), NAudio (>=2.2), Microsoft.Windows.CsWin32 (>=0.3)",
+        "Serilog.Sinks.File 可在 UI 项目 Program.cs 中引用并成功编译写入一条日志"
+      ],
+      "depends_on": ["T1-001"],
+      "estimated_hours": 0.5,
+      "executor": "ai",
+      "tags": ["nuget", "dependencies"]
+    },
+
+    {
+      "id": "T1-003",
+      "phase": "M1.0",
+      "title": "实现单实例保护（Mutex + NamedPipe）",
+      "description": "在 UI 项目的 App.xaml.cs 启动逻辑中，try Global Mutex。若失败，通过 NamedPipeClientStream 发送 SHOW_MAIN_WINDOW 命令给已有实例后退出。主实例后台监听 NamedPipeServerStream。对应 AD-09 决策。",
+      "acceptance_criteria": [
+        "启动第二个 exe 实例时，控制台/日志记录 '已存在实例，转发命令并退出'",
+        "第一个实例的托盘/主窗口被提到前台（不是新窗口弹出）",
+        "Mutex 名称包含版本号后缀（如 'Global\\PerAppTuner_1.0.0'）"
+      ],
+      "depends_on": ["T1-002"],
+      "estimated_hours": 2,
+      "executor": "ai",
+      "tags": ["single-instance", "AD-09"],
+      "output_files": [
+        "src/PerAppTuner.UI/Services/SingleInstanceManager.cs"
+      ]
+    },
+
+    {
+      "id": "T1-004",
+      "phase": "M1.0",
+      "title": "DI Host 引导与 Serilog 初始化",
+      "description": "Main 函数第一行初始化 Serilog（文件按天滚动），然后创建 Generic Host，注册 Core/Infrastructure 服务。WPF App.OnStartup 从 Host.Services 解析 CompositionRoot。对应 AD-07、AD-08 决策。",
+      "acceptance_criteria": [
+        "Serilog 输出的第一行日志含时间戳和版本号",
+        "%AppData%/PerAppTuner/logs/app-YYYYMMDD.log 自动创建",
+        "DI 容器能解析 IHostApplicationLifetime",
+        "关闭应用时 Serilog 正常 Flush"
+      ],
+      "depends_on": ["T1-002"],
+      "estimated_hours": 2,
+      "executor": "ai",
+      "tags": ["di", "hosting", "AD-07", "AD-08"],
+      "output_files": [
+        "src/PerAppTuner.UI/Program.cs",
+        "src/PerAppTuner.UI/App.xaml.cs（修改）",
+        "src/PerAppTuner.UI/CompositionRoot.cs"
+      ]
+    },
+
+    {
+      "id": "T1-005",
+      "phase": "M1.0",
+      "title": "系统托盘 NotifyIcon 最小可运行",
+      "description": "创建 TrayIcon 服务，通过 System.Windows.Forms.NotifyIcon 显示托盘图标和右键菜单（启用/暂停、当前激活规则悬停提示、打开主界面、退出）。隐藏主窗口，应用最小化到托盘。对应 AD-01 决策和 PRD F6。",
+      "acceptance_criteria": [
+        "启动应用后不弹出空白窗口，托盘图标在系统托盘中可见，无 Ghost Icon，鼠标悬停显示 tooltip 'PerAppTuner'",
+        "右键菜单显示四项：启用所有规则（勾选切换）、当前激活规则(悬停展开进程名)、打开主界面、退出",
+        "点击退出正确释放资源（Mutex、日志、管道）"
+      ],
+      "depends_on": ["T1-003", "T1-004"],
+      "estimated_hours": 2,
+      "executor": "ai",
+      "tags": ["tray", "AD-01"],
+      "output_files": [
+        "src/PerAppTuner.UI/Services/TrayIconService.cs",
+        "src/PerAppTuner.UI/Resources/app.ico"
+      ]
+    },
+
+    {
+      "id": "T1-006",
+      "phase": "M1.0",
+      "title": "MainWindow 与 FirstRunGuide 窗口占位",
+      "description": "创建两个空白 WPF 窗口。MainWindow 通过托盘菜单打开；FirstRunGuideWindow 显示产品介绍与用户画像对应功能的选择提示。先不做功能，只做导航打通。",
+      "acceptance_criteria": [
+        "托盘右键 → 打开主界面 → MainWindow 显示",
+        "MainWindow 关闭时隐藏到托盘（不退出进程）",
+        "首次启动时弹出 FirstRunGuideWindow，关闭后不再次弹出（通过配置文件标记）"
+      ],
+      "depends_on": ["T1-005"],
+      "estimated_hours": 1.5,
+      "executor": "ai",
+      "tags": ["ui", "scaffold"],
+      "output_files": [
+        "src/PerAppTuner.UI/Views/MainWindow.xaml + .cs",
+        "src/PerAppTuner.UI/Views/FirstRunGuideWindow.xaml + .cs",
+        "src/PerAppTuner.UI/ViewModels/MainViewModel.cs"
+      ]
+    },
+
+    {
+      "id": "T1-007",
+      "phase": "M1.0",
+      "title": "M1.0 冒烟测试",
+      "description": "编译发布单文件 exe，在 Win10/Win11 上验证托盘图标、单实例、日志输出、双击二次启动提窗。发现的问题记录到 issue。",
+      "acceptance_criteria": [
+        "单文件 exe 可在未安装任何 .NET Runtime 的 Windows 10 21H2 干净机器上双击运行成功",
+        "托盘图标显示且悬停 tooltip 正确，无异常退出",
+        "log 文件包含 Serilog 启动行和正常退出行",
+        "第二次启动提窗功能正常"
+      ],
+      "depends_on": ["T1-006"],
+      "estimated_hours": 2,
+      "executor": "either",
+      "tags": ["smoke-test", "M1.0-exit"]
+    },
+
+    {
+      "id": "T1-008",
+      "phase": "M1.0",
+      "title": "i18n 资源文件初始化（zh-CN + en-US）",
+      "description": "创建 Resources/Strings.resx（中文默认）和 Strings.en-US.resx（英文）。覆盖托盘菜单、Flyout 标签、主窗口标题、错误提示等所有用户可见字符串。所有 ViewModel 通过 ResourceManager 引用资源，禁止硬编码中文。",
+      "acceptance_criteria": [
+        "切换 Windows 显示语言后，托盘菜单和 Flyout 标签跟随切换",
+        "Strings.resx 中至少包含 20 个可翻译字符串",
+        "Strings.en-US.resx 覆盖全部 key，无遗漏",
+        "x:Static 绑定资源字符串在 WPF 中正常显示"
+      ],
+      "depends_on": ["T1-006"],
+      "estimated_hours": 2,
+      "executor": "ai",
+      "tags": ["i18n", "localization", "PRD-i18n"],
+      "output_files": [
+        "src/PerAppTuner.UI/Resources/Strings.resx",
+        "src/PerAppTuner.UI/Resources/Strings.en-US.resx"
+      ]
+    },
+
+    "───────────────────────────── M1.1 手动音频面板 (3天) ─────────────────────────────",
+
+    {
+      "id": "T1-011",
+      "phase": "M1.1",
+      "title": "Core 层 IAudioController 接口定义",
+      "description": "在 Core/Abstractions 中定义 IAudioController 接口：GetDevices() 返回设备列表；GetDefault(role)；SetDefault(deviceId, role)；GetVolume/S  etVolume；SaveCurrentAsDefault()；RestoreDefault()。同时定义 AudioDeviceInfo 模型。",
+      "acceptance_criteria": [
+        "接口编译通过，Core 工程无外部引用",
+        "AudioDeviceInfo 模型包含: Id(string), Name(string), IconPath(string), Type(enum: Output/Input/Communication), IsDefault(bool)"
+      ],
+      "depends_on": ["T1-001"],
+      "estimated_hours": 0.5,
+      "executor": "ai",
+      "tags": ["core", "interface", "audio"],
+      "output_files": [
+        "src/PerAppTuner.Core/Abstractions/IAudioController.cs",
+        "src/PerAppTuner.Core/Models/AudioDeviceInfo.cs"
+      ]
+    },
+
+    {
+      "id": "T1-012",
+      "phase": "M1.1",
+      "title": "NAudio 设备枚举器实现",
+      "description": "在 Infrastructure 中实现 NaudioDeviceEnumerator：通过 NAudio MMDeviceEnumerator 枚举所有活动音频端点，返回 AudioDeviceInfo 列表。从注册表读取设备图标路径。",
+      "acceptance_criteria": [
+        "在测试机（至少有一个音频设备）上调用 GetDevices() 返回 >=1 个输出设备",
+        "每个设备有 Name 和 IconPath（Fallback 为默认图标）",
+        "设备类型 Output/Input/Communication 正确区分",
+        "在未插入耳机时，耳机设备不出现在列表中"
+      ],
+      "depends_on": ["T1-011"],
+      "estimated_hours": 2,
+      "executor": "ai",
+      "tags": ["naudio", "enumeration", "AD-02"],
+      "output_files": [
+        "src/PerAppTuner.Infrastructure/Windows/Audio/NaudioDeviceEnumerator.cs"
+      ]
+    },
+
+    {
+      "id": "T1-013",
+      "phase": "M1.1",
+      "title": "CsWin32 IPolicyConfig 默认设备切换实现",
+      "description": "使用 CsWin32 源生成 IPolicyConfig COM 绑定，实现 SetDefaultEndpoint。注意：必须先调用 CsWin32 的源生成方法，禁止手写 [ComImport]。封装在 PolicyConfigAudioController 中。对应 AD-02 决策。",
+      "acceptance_criteria": [
+        "项目中无手写 [ComImport] 或 [Guid] 的 IPolicyConfig 定义",
+        "切换默认输出设备后，Windows 声音设置面板中的默认设备同步变化",
+        "切换耗时 < 500ms",
+        "设备 ID 无效时抛出特定异常（非 NullReferenceException）"
+      ],
+      "depends_on": ["T1-012"],
+      "estimated_hours": 3,
+      "executor": "ai",
+      "tags": ["cswin32", "policy-config", "AD-02"],
+      "output_files": [
+        "src/PerAppTuner.Infrastructure/Windows/Audio/PolicyConfigAudioController.cs",
+        "src/PerAppTuner.Infrastructure/nativeMethods.txt（CsWin32 配置）"
+      ]
+    },
+
+    {
+      "id": "T1-014",
+      "phase": "M1.1",
+      "title": "IAudioController 组合实现 + DI 注册",
+      "description": "创建 CompositeAudioController，聚合 NaudioDeviceEnumerator（枚举/音量）和 PolicyConfigAudioController（切换默认设备）。实现 SaveCurrentAsDefault / RestoreDefault。",
+      "acceptance_criteria": [
+        "SaveCurrentAsDefault() 后，RestoreDefault() 能恢复当前默认设备和音量",
+        "SetVolume 在 0-100 范围内正常工作",
+        "外部只通过 IAudioController 接口调用，不依赖具体实现类",
+        "DI 注册为 Singleton 生命周期"
+      ],
+      "depends_on": ["T1-013"],
+      "estimated_hours": 2,
+      "executor": "ai",
+      "tags": ["audio", "composite", "di"],
+      "output_files": [
+        "src/PerAppTuner.Infrastructure/Windows/Audio/CompositeAudioController.cs"
+      ]
+    },
+
+    {
+      "id": "T1-015",
+      "phase": "M1.1",
+      "title": "QuickFlyout 音频区块 UI（设备列表 + 设为默认）",
+      "description": "在 WPF Flyout Popup 中渲染音频设备列表。每行显示：图标、设备名、音量条(Slider 0-100)、设为默认按钮。点击设为默认时调用 IAudioController.SetDefault。音量条拖动时调用 SetVolume。",
+      "acceptance_criteria": [
+        "托盘左键点击弹出 Flyout，100ms 内出现音频设备列表",
+        "设备列表实时反映系统设备（插拔耳机后刷新）",
+        "点击设为默认后，该设备行高亮，其他设备取消高亮",
+        "拖动音量条立即生效，系统音量混合器同步变化",
+        "设备图标与实际设备类型匹配（耳机/音箱图标不同）"
+      ],
+      "depends_on": ["T1-005", "T1-014"],
+      "estimated_hours": 3,
+      "executor": "ai",
+      "tags": ["ui", "flyout", "audio"],
+      "output_files": [
+        "src/PerAppTuner.UI/Views/QuickFlyout.xaml（新增音频区块）",
+        "src/PerAppTuner.UI/ViewModels/QuickFlyoutViewModel.cs",
+        "src/PerAppTuner.UI/Controls/AudioDeviceItem.xaml"
+      ]
+    },
+
+    {
+      "id": "T1-016",
+      "phase": "M1.1",
+      "title": "M1.1 音频面板验收测试",
+      "description": "在多设备测试机上验证：枚举正确、切换生效、音量同步、热插拔刷新。记录失败场景（如蓝牙设备延迟）。",
+      "acceptance_criteria": [
+        "切换默认设备在 < 1s 内生效，系统设置同步",
+        "拔出 USB 耳机后设备列表实时移除该项",
+        "插入耳机后设备列表实时添加该项",
+        "音量 0 和 100 边界测试不崩溃"
+      ],
+      "depends_on": ["T1-015"],
+      "estimated_hours": 2.5,
+      "executor": "either",
+      "tags": ["acceptance", "M1.1-exit"]
+    },
+
+    "───────────────────────────── M1.2 手动亮度面板 (3天) — 与 M1.1 并行 ─────────────────────────────",
+
+    {
+      "id": "T1-021",
+      "phase": "M1.2",
+      "title": "Core 层 IDisplayController 接口定义",
+      "description": "定义 IDisplayController 接口：GetMonitors / GetBrightness / SetBrightness(0-100) / GetCurrentMode / SaveCurrentAsDefault / RestoreDefault。同时定义 MonitorInfo 模型（含调光模式枚举 DdcHighLevel/DdcLowLevel/Gamma）。",
+      "acceptance_criteria": [
+        "MonitorInfo 包含 CurrentBrightness、Mode 字段",
+        "接口无任何 Windows 特定类型依赖"
+      ],
+      "depends_on": ["T1-001"],
+      "estimated_hours": 0.5,
+      "executor": "ai",
+      "tags": ["core", "interface", "display"],
+      "output_files": [
+        "src/PerAppTuner.Core/Abstractions/IDisplayController.cs",
+        "src/PerAppTuner.Core/Models/MonitorInfo.cs"
+      ]
+    },
+
+    {
+      "id": "T1-022",
+      "phase": "M1.2",
+      "title": "DDC HighLevel 调光实现（Dxva2 P/Invoke）",
+      "description": "在 Infrastructure 中使用 CsWin32 生成 user32.EnumDisplayMonitors 和 Dxva2 相关 P/Invoke。实现 HighLevel 路径（SetMonitorBrightness）。每次调光前 Thread.Sleep(50ms) 避让 GPU 驱动。对应 AD-03 决策。",
+      "acceptance_criteria": [
+        "在物理外接显示器上，SetBrightness(50) 后 GetBrightness() 返回 50±2",
+        "枚举所有显示器不遗漏",
+        "DestroyPhysicalMonitors 在 finally 块中保证调用（无句柄泄漏）",
+        "调光失败时（如显示器不支持 DDC）抛出特定异常而非 NullRef"
+      ],
+      "depends_on": ["T1-021"],
+      "estimated_hours": 4,
+      "executor": "ai",
+      "tags": ["ddd", "dxva2", "AD-03"],
+      "output_files": [
+        "src/PerAppTuner.Infrastructure/Windows/Display/DdcDisplayController.cs",
+        "src/PerAppTuner.Infrastructure/Windows/Display/NativeMethods/（CsWin32 生成）"
+      ]
+    },
+
+    {
+      "id": "T1-023",
+      "phase": "M1.2",
+      "title": "DDC LowLevel 降级 + Gamma Ramp 兜底实现",
+      "description": "在 DdcDisplayController 内实现 HighLevel → LowLevel 降级链。单独实现 GammaDisplayController（通过 GDI SetDeviceGammaRamp 做软件调光）。对应 AD-03，关联风险 R1、R6。",
+      "acceptance_criteria": [
+        "HighLevel 失败时自动尝试 LowLevel，不崩溃",
+        "LowLevel 也失败时降级到 Gamma，UI 显示当前模式为 Gamma",
+        "Gamma 调光生效后全屏视觉亮度确实变化",
+        "每个显示器独立维护降级状态（A 屏 DDC 成功 + B 屏 Gamma 兜底 共存）"
+      ],
+      "depends_on": ["T1-022"],
+      "estimated_hours": 4,
+      "executor": "ai",
+      "tags": ["ddd", "gamma", "fallback", "R1", "R6"],
+      "output_files": [
+        "src/PerAppTuner.Infrastructure/Windows/Display/GammaDisplayController.cs",
+        "src/PerAppTuner.Infrastructure/Windows/Display/CompositeDisplayController.cs"
+      ]
+    },
+
+    {
+      "id": "T1-024",
+      "phase": "M1.2",
+      "title": "调光三级降级状态机 + 重试机制",
+      "description": "在 CompositeDisplayController 实现状态机。每次调光：DdcHighLevel → DdcLowLevel → Gamma。重试 3 次（间隔 150ms）。节流 200ms。滑动过程中不发送 DDC 指令，松手后发最终值。",
+      "acceptance_criteria": [
+        "滑动滑块过程中无 DDC 调用日志（节流生效）",
+        "松手 200ms 内发送最终亮度值",
+        "连续失败 3 次后降级模式不反复跳回 HighLevel",
+        "下次应用冷启动时重新优先尝试 HighLevel"
+      ],
+      "depends_on": ["T1-023"],
+      "estimated_hours": 2,
+      "executor": "ai",
+      "tags": ["state-machine", "throttling", "retry"],
+      "output_files": [
+        "src/PerAppTuner.Infrastructure/Windows/Display/BrightnessStateMachine.cs"
+      ]
+    },
+
+    {
+      "id": "T1-025",
+      "phase": "M1.2",
+      "title": "QuickFlyout 亮度区块 UI（每显示器滑块 + 模式指示）",
+      "description": "在 Flyout 中渲染显示器列表。每行：显示器名称（EDID 读取）、亮度滑块 0-100、当前百分比数字、调光模式标签(HighLevel/LowLevel/Gamma 颜色区分)。滑块松手后才调光。",
+      "acceptance_criteria": [
+        "Flyout 正常显示所有外接显示器",
+        "显示器名称为 EDID 读取的友好名称（如 Dell U2723QE）",
+        "Gamma 模式标签为橙色，DDC 模式为绿色",
+        "滑块拖动时数值实时更新但不发指令；松手后生效"
+      ],
+      "depends_on": ["T1-005", "T1-024"],
+      "estimated_hours": 3,
+      "executor": "ai",
+      "tags": ["ui", "flyout", "brightness"],
+      "output_files": [
+        "src/PerAppTuner.UI/Views/QuickFlyout.xaml（修改：新增亮度区块）",
+        "src/PerAppTuner.UI/Controls/MonitorBrightnessItem.xaml"
+      ]
+    },
+
+    {
+      "id": "T1-026",
+      "phase": "M1.2",
+      "title": "M1.2 亮度面板验收测试",
+      "description": "在多种外接显示器上测试 DDC 调光、降级、Gamma 兜底。记录不支持的显示器型号。",
+      "acceptance_criteria": [
+        "至少一个显示器 DDC 调光成功率 >= 95%（每人拖动滑块 20 次）",
+        "Gamma 降级后滑块仍能生效",
+        "模式标签与实际使用路径一致",
+        "多显示器同时调节互不干扰"
+      ],
+      "depends_on": ["T1-025"],
+      "estimated_hours": 2.5,
+      "executor": "either",
+      "tags": ["acceptance", "M1.2-exit"]
+    },
+
+    "───────────────────────────── M1.3 一键还原 + 进程监测 (3天) ─────────────────────────────",
+
+    {
+      "id": "T1-031",
+      "phase": "M1.3",
+      "title": "Core 层 IProcessMonitor 接口定义",
+      "description": "定义 IProcessMonitor：Start/Stop + 事件 ProcessStarted(name, pid) / ProcessStopped(name, pid)。定义 ProcessEventArgs。",
+      "acceptance_criteria": [
+        "接口编译通过，无 Windows 依赖",
+        "ProcessEventArgs 包含 ProcessName(string) 和 ProcessId(int)"
+      ],
+      "depends_on": ["T1-001"],
+      "estimated_hours": 0.5,
+      "executor": "ai",
+      "tags": ["core", "interface", "process"],
+      "output_files": [
+        "src/PerAppTuner.Core/Abstractions/IProcessMonitor.cs",
+        "src/PerAppTuner.Core/Models/ProcessEventArgs.cs"
+      ]
+    },
+
+    {
+      "id": "T1-032",
+      "phase": "M1.3",
+      "title": "WMI 进程监测 + 降级轮询实现",
+      "description": "实现 WmiProcessMonitor（ManagementEventWatcher 订阅 Win32_ProcessStartTrace/StopTrace）和 PollingProcessMonitor（1500ms 间隔 Process.GetProcessesByName diff）。启动时自动检测 WMI 可用性，失败降级轮询。回调用 SynchronizationContext.Post 回主线程。对应 AD-04 决策。",
+      "acceptance_criteria": [
+        "启动 calc.exe 后 500ms 内触发 ProcessStarted('calc.exe', pid)",
+        "关闭 calc.exe 后 1s 内触发 ProcessStopped",
+        "手动停止 WMI 服务后，应用不崩溃且自动切换为轮询模式",
+        "WMI 事件回调不在 WMI 线程上直接操作 UI（已 Marshal 回主线程）",
+        "同进程启动两个实例（如两个 Chrome 窗口）只触发一次 ProcessStarted"
+      ],
+      "depends_on": ["T1-031"],
+      "estimated_hours": 4,
+      "executor": "ai",
+      "tags": ["wmi", "process-monitor", "AD-04"],
+      "output_files": [
+        "src/PerAppTuner.Infrastructure/Windows/Process/WmiProcessMonitor.cs",
+        "src/PerAppTuner.Infrastructure/Windows/Process/PollingProcessMonitor.cs",
+        "src/PerAppTuner.Infrastructure/Windows/Process/ProcessMonitorFactory.cs"
+      ]
+    },
+
+    {
+      "id": "T1-033",
+      "phase": "M1.3",
+      "title": "Core 层 Models + 配置序列化（System.Text.Json 源生成）",
+      "description": "定义 Rule 模型（参考 PRD F4 schema）。实现 DefaultConfigStore：System.Text.Json 源生成序列化。保存到 %AppData%/PerAppTuner/config.json。对应 AD-05 决策。",
+      "acceptance_criteria": [
+        "Rule 模型包含 prd F4 中的所有字段",
+        "config.json 人类可读（非二进制 blob）",
+        "缺失字段（旧版本升级）加载时用默认值填充不崩溃",
+        "重复 rule id 加载时 log warning 并跳过"
+      ],
+      "depends_on": ["T1-001"],
+      "estimated_hours": 2,
+      "executor": "ai",
+      "tags": ["core", "config", "json", "AD-05"],
+      "output_files": [
+        "src/PerAppTuner.Core/Models/Rule.cs",
+        "src/PerAppTuner.Core/Models/AudioConfig.cs",
+        "src/PerAppTuner.Core/Models/BrightnessConfig.cs",
+        "src/PerAppTuner.Core/Models/HotkeyBinding.cs",
+        "src/PerAppTuner.Core/Services/DefaultConfigStore.cs"
+      ]
+    },
+
+    {
+      "id": "T1-034",
+      "phase": "M1.3",
+      "title": "DPAPI 敏感字段保护实现",
+      "description": "实现 DpapiProtectedStore，对 config 中以 '_encrypted' 结尾的字段值做 Base64(DPAPI.Protect)。对外透明——IConfigStore 调用者无需感知加密。对应 AD-05 决策。",
+      "acceptance_criteria": [
+        "保存后 config.json 中敏感字段为 Base64 字符串，非明文",
+        "同一用户重载后字段值还原为原始值",
+        "其他 Windows 用户打开同一 config.json 时解密失败，返回 null 并用默认值替换"
+      ],
+      "depends_on": ["T1-033"],
+      "estimated_hours": 1.5,
+      "executor": "ai",
+      "tags": ["security", "dpapi", "AD-05"],
+      "output_files": [
+        "src/PerAppTuner.Infrastructure/Windows/Persistence/DpapiProtectedStore.cs"
+      ]
+    },
+
+    {
+      "id": "T1-035",
+      "phase": "M1.3",
+      "title": "IRuleEngine 骨架 + 一键还原默认按钮",
+      "description": "实现 IRuleEngine 骨架（暂只支持手动触发）。在 Flyout 中添加一键还原默认按钮：调用 IAudioController.RestoreDefault + IDisplayController.RestoreDefault。执行后托盘气泡提示已还原。对应 PRD F12。",
+      "acceptance_criteria": [
+        "点击一键还原后，音频设备和亮度恢复到用户保存的默认值",
+        "执行在 1s 内完成（AC11 指标）",
+        "执行后托盘气泡显示 '已还原默认'",
+        "若无保存的默认值，提示用户先去设置保存默认配置"
+      ],
+      "depends_on": ["T1-014", "T1-024", "T1-034"],
+      "estimated_hours": 2,
+      "executor": "ai",
+      "tags": ["rule-engine", "restore-default", "F12"],
+      "output_files": [
+        "src/PerAppTuner.Core/Services/RuleEngine.cs",
+        "src/PerAppTuner.UI/Views/QuickFlyout.xaml（新增一键还原按钮）"
+      ]
+    },
+
+    {
+      "id": "T1-036",
+      "phase": "M1.3",
+      "title": "QuickFlyout 整合：音频 + 亮度 + 一键还原",
+      "description": "将所有区块整合到同一个 Flyout 中。左上音频设备列表，右上亮度滑块列表，底部一键还原按钮。视觉间距合理，支持 DPI 缩放。",
+      "acceptance_criteria": [
+        "托盘左键弹出 Flyout，三个区块同时可见",
+        "100ms 弹出、滚动流畅",
+        "在 125%/150% DPI 下布局不错位"
+      ],
+      "depends_on": ["T1-015", "T1-025", "T1-035"],
+      "estimated_hours": 2,
+      "executor": "ai",
+      "tags": ["ui", "flyout", "integration"],
+      "output_files": [
+        "src/PerAppTuner.UI/Views/QuickFlyout.xaml（修改：完整版）"
+      ]
+    },
+
+    {
+      "id": "T1-037",
+      "phase": "M1.3",
+      "title": "M1 全量验收测试",
+      "description": "对照 PRD 验收清单，完成 M1 全部 AC 测试：AC9（托盘 100ms 弹出）、AC11（一键还原 1s）、AC12（首次引导保存）。产出 M1 测试报告。",
+      "acceptance_criteria": [
+        "AC9: 托盘 100ms 弹出 Flyout ✓",
+        "AC11: 一键还原 1s 内完成 ✓",
+        "AC12: 首次启动引导保存默认 ✓",
+        "M1 演示包（单文件 exe）可双击运行"
+      ],
+      "depends_on": ["T1-036"],
+      "estimated_hours": 3,
+      "executor": "either",
+      "tags": ["acceptance", "M1-exit"]
+    },
+
+    "───────────────────────────── M2.1 自动化规则 (4天) ─────────────────────────────",
+
+    {
+      "id": "T2-001",
+      "phase": "M2.1",
+      "title": "IRuleEngine 完整规则匹配与激活去重",
+      "description": "在 RuleEngine 中订阅 IProcessMonitor 事件。进程启动时：匹配 config 中 enabled=true 的规则（按进程名大小写不敏感），激活去重（同 ruleId 只激活一次）。发出 RuleActivatedEvent。对应 PRD F4。",
+      "acceptance_criteria": [
+        "匹配到的进程名在 300ms 稳定后触发规则",
+        "同一规则在已激活状态下重复触发无效（AC2）",
+        "未匹配到的进程名不触发任何规则",
+        "规则 disabled 时不触发"
+      ],
+      "depends_on": ["T1-032", "T1-033"],
+      "estimated_hours": 3,
+      "executor": "ai",
+      "tags": ["rule-engine", "activation", "AC2"],
+      "output_files": [
+        "src/PerAppTuner.Core/Services/RuleEngine.cs（修改：完成版）",
+        "src/PerAppTuner.Core/Events/RuleActivatedEvent.cs"
+      ]
+    },
+
+    {
+      "id": "T2-002",
+      "phase": "M2.1",
+      "title": "RuleEngine latest-wins 还原策略",
+      "description": "实现激活栈维护。进程 A 启动 → 记录原始音频/亮度 → 调新值；进程 B 启动 → 直接覆盖到 B 值（A 的原始值保留在栈中，但暂时不还原）；进程 B 退出 → 检查栈顶，若当前状态已被 C 的规则覆盖则跳过还原。对应 D2 决策。",
+      "acceptance_criteria": [
+        "A 启动 → B 启动 → A 退出：亮度保持 B 的值（AC4 latest-wins）",
+        "A 启动 → A 退出：亮度还原到 A 启动前的值（AC3：单进单出正确还原）",
+        "C 启动 → C 退出 → 无活动规则：亮度还原到 C 启动前的值"
+      ],
+      "depends_on": ["T2-001"],
+      "estimated_hours": 4,
+      "executor": "ai",
+      "tags": ["rule-engine", "state-machine", "latest-wins", "AC3", "AC4"],
+      "output_files": [
+        "src/PerAppTuner.Core/Services/ActivationStack.cs"
+      ]
+    },
+
+    {
+      "id": "T2-003",
+      "phase": "M2.1",
+      "title": "RuleEngine 触发音频切换 + 亮度调节动作",
+      "description": "RuleActivatedEvent 触发时：调用 IAudioController.SetDefault + IDisplayController.SetBrightness。RuleDeactivatedEvent 触发时：根据 latest-wins 决定调用 Restore 或跳过。后台/失焦不触发还原（AC5）。",
+      "acceptance_criteria": [
+        "规则激活后 1s 内音频设备和亮度同时完成切换（AC1）",
+        "AC5: 应用最小化时音频和亮度保持不变",
+        "切换失败时 log error + 托盘气泡提示 '切换失败：[原因]'，不影响其他规则继续运行",
+        "调光失败时同时触发托盘通知"
+      ],
+      "depends_on": ["T1-014", "T1-024", "T2-002"],
+      "estimated_hours": 2.5,
+      "executor": "ai",
+      "tags": ["rule-engine", "trigger", "AC1", "AC5"],
+      "output_files": [
+        "src/PerAppTuner.Core/Services/RuleEngine.cs（修改：动作触发）",
+        "src/PerAppTuner.Core/Events/RuleDeactivatedEvent.cs"
+      ]
+    },
+
+    {
+      "id": "T2-004",
+      "phase": "M2.1",
+      "title": "RuleEditorWindow UI（应用选择器 + 音频/亮度配置）",
+      "description": "创建规则编辑器窗口。左侧：F5 应用选择器（开始菜单快捷扫描 + 运行中进程列表 + 浏览 .exe）。右侧：规则名输入、音频设备下拉（从 IAudioController.GetDevices 填充）、亮度滑块 0-100、目标显示器多选。对应 PRD F4、F5。",
+      "acceptance_criteria": [
+        "应用选择器下拉列表至少包含运行中进程",
+        "选择应用后自动填入进程名",
+        "音频设备下拉显示设备名和图标",
+        "亮度滑块 0-100 实时预览但保存后才生效",
+        "表单验证：进程名为空时保存按钮禁用"
+      ],
+      "depends_on": ["T1-006", "T1-014", "T1-024"],
+      "estimated_hours": 5,
+      "executor": "ai",
+      "tags": ["ui", "rule-editor", "F5"],
+      "output_files": [
+        "src/PerAppTuner.UI/Views/RuleEditorWindow.xaml + .cs",
+        "src/PerAppTuner.UI/ViewModels/RuleEditorViewModel.cs",
+        "src/PerAppTuner.Infrastructure/Windows/Process/AppSelectorService.cs",
+        "src/PerAppTuner.Infrastructure/Windows/Process/StartMenuScanner.cs"
+      ]
+    },
+
+    {
+      "id": "T2-005",
+      "phase": "M2.1",
+      "title": "MainWindow 规则列表 + CRUD",
+      "description": "在 MainWindow 中渲染规则列表。每行：切换开关、规则名、关联进程名、目标音频/亮度简略信息、编辑/删除按钮。支持新增规则（打开 RuleEditorWindow）、导入导出 JSON。规则变更自动保存到 config.json。",
+      "acceptance_criteria": [
+        "列表正确显示所有已保存规则",
+        "新增规则后列表刷新，新增项出现在列表中",
+        "编辑规则后保存，config.json 同步更新",
+        "删除规则后确认弹窗 → 从列表和 config.json 中移除",
+        "规则开关实时生效（关闭后不再触发）"
+      ],
+      "depends_on": ["T2-004"],
+      "estimated_hours": 3,
+      "executor": "ai",
+      "tags": ["ui", "main-window", "crud"],
+      "output_files": [
+        "src/PerAppTuner.UI/Views/MainWindow.xaml（修改：规则列表）",
+        "src/PerAppTuner.UI/ViewModels/MainViewModel.cs（修改）"
+      ]
+    },
+
+    {
+      "id": "T2-006",
+      "phase": "M2.1",
+      "title": "M2.1 自动化规则验收测试",
+      "description": "对照 AC1~AC5 逐条验收。覆盖：单进单出还原、双进 latest-wins、后台不还原、规则开关、规则热更新。",
+      "acceptance_criteria": [
+        "AC1~AC5 全部通过",
+        "至少测试 3 组不同应用规则",
+        "极端场景：快速连续启动/退出 5 个应用不崩溃"
+      ],
+      "depends_on": ["T2-003", "T2-005"],
+      "estimated_hours": 3,
+      "executor": "either",
+      "tags": ["acceptance", "M2.1-exit"]
+    },
+
+    {
+      "id": "T2-007",
+      "phase": "M2.1",
+      "title": "RuleEngine 状态机单元测试",
+      "description": "编写 xUnit 测试，覆盖：单规则激活去重、多规则 latest-wins 栈、激活栈 pop 还原、disabled 规则不触发、cooldown 窗口、无匹配进程不触发。Mock IProcessMonitor 注入模拟事件。",
+      "acceptance_criteria": [
+        "至少 8 个测试方法，覆盖 AC2/AC3/AC4/AC5 场景",
+        "测试可在无音频/显示器硬件的 CI 环境运行（依赖仅 mock）",
+        "覆盖率报告显示 RuleEngine.cs 行覆盖 >= 85%",
+        "测试命名遵循 Given_When_Then 模式"
+      ],
+      "depends_on": ["T2-003"],
+      "estimated_hours": 3,
+      "executor": "ai",
+      "tags": ["testing", "unit-test", "rule-engine"],
+      "output_files": [
+        "tests/PerAppTuner.Tests/Services/RuleEngineTests.cs",
+        "tests/PerAppTuner.Tests/Services/ActivationStackTests.cs"
+      ]
+    },
+
+    {
+      "id": "T2-008",
+      "phase": "M2.1",
+      "title": "ConfigStore 序列化往返 + DPAPI 单元测试",
+      "description": "测试 DefaultConfigStore 的 JSON 序列化往返、版本升级（缺失字段默认值填充）、Duplicate ruleId 处理。测试 DpapiProtectedStore 的加密解密往返、跨用户无法解密。",
+      "acceptance_criteria": [
+        "Rule 对象序列化 → 反序列化字段完全一致",
+        "旧版本 config.json（缺失新增字段）加载不崩溃且默认值正确",
+        "Duplicate ruleId 加载后 log warning 且只保留第一条",
+        "DPAPI 加密在同一用户下解密成功；模拟其他用户环境解密失败返回 null"
+      ],
+      "depends_on": ["T1-034"],
+      "estimated_hours": 2,
+      "executor": "ai",
+      "tags": ["testing", "unit-test", "config", "dpapi"],
+      "output_files": [
+        "tests/PerAppTuner.Tests/Services/ConfigStoreTests.cs",
+        "tests/PerAppTuner.Tests/Services/DpapiProtectedStoreTests.cs"
+      ]
+    },
+
+    {
+      "id": "T2-009",
+      "phase": "M2.1",
+      "title": "IProcessMonitor / IAudioController / IDisplayController Mock 接口单元测试",
+      "description": "使用 Moq 验证 IRuleEngine 对三个控制接口的调用行为：激活时确实调用了 IAudioController.SetDefault + IDisplayController.SetBrightness；还原时调用了对应的 Restore 方法。验证参数值传递正确（亮度值、设备 ID）。",
+      "acceptance_criteria": [
+        "Mock IAudioController 验证 SetDefault 被调用且参数正确",
+        "Mock IDisplayController 验证 SetBrightness 被调用且参数在 0-100 区间",
+        "验证失败场景：Mock 抛异常时 RuleEngine 不崩溃且 log error",
+        "全部 mock 测试可在无真实硬件的 CI 环境运行"
+      ],
+      "depends_on": ["T2-003"],
+      "estimated_hours": 2,
+      "executor": "ai",
+      "tags": ["testing", "unit-test", "mock"],
+      "output_files": [
+        "tests/PerAppTuner.Tests/Services/RuleEngineActionTests.cs"
+      ]
+    },
+
+    "───────────────────────────── M2.2 全局快捷键 (2天) ─────────────────────────────",
+
+    {
+      "id": "T2-011",
+      "phase": "M2.2",
+      "title": "Core 层 IHotkeyService 接口 + HotkeyBinding 模型",
+      "description": "定义 IHotkeyService：Register/Unregister/HotkeyPressed 事件。HotkeyBinding 模型：ActionId(string), Modifiers(enum flag), Key(enum)。",
+      "acceptance_criteria": [
+        "接口无 Windows 依赖",
+        "HotkeyBinding 支持组合键定义（Ctrl+Alt+Shift + Key）"
+      ],
+      "depends_on": ["T1-001"],
+      "estimated_hours": 0.5,
+      "executor": "ai",
+      "tags": ["core", "interface", "hotkey"],
+      "output_files": [
+        "src/PerAppTuner.Core/Abstractions/IHotkeyService.cs",
+        "src/PerAppTuner.Core/Models/HotkeyBinding.cs"
+      ]
+    },
+
+    {
+      "id": "T2-012",
+      "phase": "M2.2",
+      "title": "User32 RegisterHotKey 实现",
+      "description": "实现 User32HotkeyService，P/Invoke RegisterHotKey/UnregisterHotKey。注册 5 个默认快捷键（Ctrl+Alt+A/B、Ctrl+Alt+Shift+A/B、Ctrl+Alt+P）。快捷键冲突时 RegisterHotKey 返回 false，需在 UI 提示用户。对应 AD-07 事件总线集成。",
+      "acceptance_criteria": [
+        "按下 Ctrl+Alt+A 时触发 HotkeyPressed('toggle_audio_panel')",
+        "快捷键在任意前台应用中都能触发",
+        "应用退出时 UnregisterHotKey 不残留（用其他键盘钩子工具验证）",
+        "快捷键与其他应用冲突时，Register 返回 false 不崩溃"
+      ],
+      "depends_on": ["T2-011"],
+      "estimated_hours": 3,
+      "executor": "ai",
+      "tags": ["hotkey", "user32", "AC10"],
+      "output_files": [
+        "src/PerAppTuner.Infrastructure/Windows/Hotkey/User32HotkeyService.cs"
+      ]
+    },
+
+    {
+      "id": "T2-013",
+      "phase": "M2.2",
+      "title": "快捷键动作路由 + HotkeySettingsWindow",
+      "description": "根据 HotkeyPressed actionId 路由到具体动作（切换面板、还原默认、暂停规则）。创建 HotkeySettingsWindow 供用户重新绑定快捷键。录制模式：点击输入框后捕获下一次按键组合。冲突检测：提示已被占用。",
+      "acceptance_criteria": [
+        "Ctrl+Alt+P 触发后规则引擎暂停/恢复，托盘图标切换状态",
+        "用户可在设置界面修改快捷键并即时生效",
+        "捕捉到一个已被系统占用的快捷键时提示重新选择",
+        "恢复默认按钮重置为出厂 5 个快捷键"
+      ],
+      "depends_on": ["T2-012", "T2-003"],
+      "estimated_hours": 2.5,
+      "executor": "ai",
+      "tags": ["hotkey", "route", "ui"],
+      "output_files": [
+        "src/PerAppTuner.UI/Views/HotkeySettingsWindow.xaml + .cs",
+        "src/PerAppTuner.UI/ViewModels/HotkeySettingsViewModel.cs"
+      ]
+    },
+
+    {
+      "id": "T2-014",
+      "phase": "M2.2",
+      "title": "M2 全量验收",
+      "description": "M1+M2 全部 AC 回归。产出 M2 演示包与测试报告。",
+      "acceptance_criteria": [
+        "AC1~AC12 全部通过（含回 M1 全量回归）",
+        "M2 演示包在未安装任何 .NET Runtime 的 Windows 10 21H2 上双击运行成功"
+      ],
+      "depends_on": ["T2-006", "T2-013", "T1-037"],
+      "estimated_hours": 4,
+      "executor": "either",
+      "tags": ["acceptance", "M2-exit"]
+    },
+
+    "───────────────────────────── M3.1 完善 (3天) ─────────────────────────────",
+
+    {
+      "id": "T3-001",
+      "phase": "M3.1",
+      "title": "IAutoStartProvider + TaskScheduler 开机自启实现",
+      "description": "实现 TaskSchedulerAutoStartProvider（Microsoft.Win32.TaskScheduler NuGet 或直接 COM）。创建登录时触发的计划任务：延迟 30s、仅在 AC 电源运行、最高可用级别。失败时降级到 HKCU Run 键。对应 AD-06 决策。",
+      "acceptance_criteria": [
+        "启用自启后，Windows 重启后托盘自动出现",
+        "禁用自启后，计划任务被删除且不残留",
+        "Task Scheduler 创建失败时自动降级到 HKCU Run 键"
+      ],
+      "depends_on": ["T1-005"],
+      "estimated_hours": 3,
+      "executor": "ai",
+      "tags": ["auto-start", "task-scheduler", "AD-06"],
+      "output_files": [
+        "src/PerAppTuner.Infrastructure/Windows/AutoStart/TaskSchedulerAutoStart.cs"
+      ]
+    },
+
+    {
+      "id": "T3-002",
+      "phase": "M3.1",
+      "title": "FirstRunGuideWindow 完善 + 默认配置保存引导",
+      "description": "强化首次启动引导：Step1 产品介绍 → Step2 检测当前音频设备 + 亮度，询问是否保存为默认 → Step3 提示托盘位置与快捷键。保存后在 config.json 标记 first_run_complete=true。",
+      "acceptance_criteria": [
+        "首次启动完整走完 3 步引导",
+        "用户选择的默认音频/亮度正确保存并可一键还原",
+        "非首次启动跳过引导直接进托盘",
+        "引导窗口右上角有关闭按钮可跳过"
+      ],
+      "depends_on": ["T1-035"],
+      "estimated_hours": 2.5,
+      "executor": "ai",
+      "tags": ["ui", "first-run", "AC12"],
+      "output_files": [
+        "src/PerAppTuner.UI/Views/FirstRunGuideWindow.xaml（修改：完整版）",
+        "src/PerAppTuner.UI/ViewModels/FirstRunGuideViewModel.cs"
+      ]
+    },
+
+    {
+      "id": "T3-003",
+      "phase": "M3.1",
+      "title": "诊断日志一键导出 ZIP",
+      "description": "设置窗口中的诊断导出按钮：pack %AppData%/PerAppTuner/logs/ + config.json → PerAppTuner-diag-YYYYMMDD.zip。保存在桌面。",
+      "acceptance_criteria": [
+        "导出 ZIP 解压后包含日志和配置文件",
+        "config.json 中敏感字段自动脱敏（encrypted 字段替换为 ***）",
+        "ZIP 文件名含日期便于区分"
+      ],
+      "depends_on": ["T2-005"],
+      "estimated_hours": 1.5,
+      "executor": "ai",
+      "tags": ["diagnostic", "export"],
+      "output_files": [
+        "src/PerAppTuner.UI/Services/DiagnosticExporter.cs"
+      ]
+    },
+
+    {
+      "id": "T3-004",
+      "phase": "M3.1",
+      "title": "设置窗口完善（自启开关 + 日志级别 + 诊断导出）",
+      "description": "补完设置窗口：自启开关，日志级别选择（Info/Debug），诊断导出按钮，关于信息（版本号、GitHub 链接）。",
+      "acceptance_criteria": [
+        "自启开关实时调用 IAutoStartProvider.Enable/Disable",
+        "日志级别切换后立即生效（无需重启）",
+        "关于页面显示版本号和架构决策文档链接"
+      ],
+      "depends_on": ["T3-001", "T3-003"],
+      "estimated_hours": 2,
+      "executor": "ai",
+      "tags": ["ui", "settings"],
+      "output_files": [
+        "src/PerAppTuner.UI/Views/SettingsWindow.xaml + .cs（新建或完善）"
+      ]
+    },
+
+    {
+      "id": "T3-005",
+      "phase": "M3.1",
+      "title": "M3 验收",
+      "description": "验收 F7（自启）和 F8（日志/诊断）。首次引导完整走通。",
+      "acceptance_criteria": [
+        "F7: 开机自启在重启后自动运行",
+        "F8: 日志按天滚动，诊断导出可用",
+        "首次引导完整流畅"
+      ],
+      "depends_on": ["T3-004"],
+      "estimated_hours": 2,
+      "executor": "either",
+      "tags": ["acceptance", "M3-exit"]
+    },
+
+    "───────────────────────────── M4.1 健壮性与发布 (5天) ─────────────────────────────",
+
+    {
+      "id": "T4-001",
+      "phase": "M4.1",
+      "title": "显示器热插拔监听",
+      "description": "通过 WndProc 监听 WM_DISPLAYCHANGE。显示器插入时重新枚举并刷新 Flyout。显示器移除时清除该显示器的降级缓存状态。",
+      "acceptance_criteria": [
+        "拔出 HDMI/DP 线后 Flyout 中该显示器消失，不崩溃",
+        "插入新显示器后 Flyout 自动刷新包含新显示器",
+        "移除后重插，调光模式缓存重置（优先重试 DDC）"
+      ],
+      "depends_on": ["T1-025"],
+      "estimated_hours": 2,
+      "executor": "ai",
+      "tags": ["hotplug", "display", "AC7"],
+      "output_files": [
+        "src/PerAppTuner.UI/Services/DisplayHotplugHandler.cs"
+      ]
+    },
+
+    {
+      "id": "T4-002",
+      "phase": "M4.1",
+      "title": "音频设备热插拔监听",
+      "description": "注册 MMDeviceEnumerator 的设备变更通知（IMMNotificationClient）。热插拔时刷新 Flyout 设备列表。当前默认设备被拔出时，自动切到下一个可用设备并托盘提示。",
+      "acceptance_criteria": [
+        "拔出 USB 耳机后设备列表立即移出，且默认设备自动切换到下一个输出设备",
+        "插入耳机后设备列表立即出现",
+        "切换后托盘气泡提示 '设备已拔出，已切至 [设备名]'"
+      ],
+      "depends_on": ["T1-015"],
+      "estimated_hours": 2,
+      "executor": "ai",
+      "tags": ["hotplug", "audio"],
+      "output_files": [
+        "src/PerAppTuner.Infrastructure/Windows/Audio/AudioDeviceNotifier.cs"
+      ]
+    },
+
+    {
+      "id": "T4-003",
+      "phase": "M4.1",
+      "title": "休眠/睡眠唤醒自愈",
+      "description": "监听 SystemEvents.PowerModeChanged。Resume 时：重新枚举显示器（休眠后显示器 handle 可能已失效）、重连 WMI 事件（WMI 可能被暂停）、刷新设备列表。",
+      "acceptance_criteria": [
+        "休眠/睡眠唤醒后，Flyout 设备列表正确且可操作",
+        "唤醒后 NotifyIcon 仍然可点击（不会出现 Ghost Icon）",
+        "唤醒后第一行日志记录 'System resumed, reinitializing...'"
+      ],
+      "depends_on": ["T4-001", "T4-002"],
+      "estimated_hours": 2,
+      "executor": "ai",
+      "tags": ["power", "resume", "robustness"],
+      "output_files": [
+        "src/PerAppTuner.UI/Services/PowerStateHandler.cs"
+      ]
+    },
+
+    {
+      "id": "T4-004",
+      "phase": "M4.1",
+      "title": "进程优先级设置",
+      "description": "在 Program.cs 启动后期设置 ProcessPriorityClass.BelowNormal。不绑定 Affinity。仅后台线程池降优先，UI 线程保持 Normal。对应 AD-10 决策。",
+      "acceptance_criteria": [
+        "启动后任务管理器详情页显示 PerAppTuner.exe 优先级为 '低于正常'",
+        "UI 操作（Flyout 弹出、滑块拖动、窗口切换）仍流畅无卡顿",
+        "idle 状态下 CPU 占用 < 1%（持续 60s 采样均值）"
+      ],
+      "depends_on": ["T1-004"],
+      "estimated_hours": 0.5,
+      "executor": "ai",
+      "tags": ["performance", "AD-10"]
+    },
+
+    {
+      "id": "T4-005",
+      "phase": "M4.1",
+      "title": "内存优化（确保 < 60MB）",
+      "description": "做一次内存 profiling（dotnet-counters / PerfView）。优化点：Flyout 关闭时释放 ViewModel 引用、规则列表虚拟化（UI VirtualizingStackPanel）、日志缓冲区定期 flush。",
+      "acceptance_criteria": [
+        "idle 状态内存 < 60MB（taskmgr Private Working Set）",
+        "打开 Flyout 后关闭，内存回落到关闭前水平（无泄漏）",
+        "长时间运行（连续 24h）内存不增长 > 5MB"
+      ],
+      "depends_on": ["T4-004"],
+      "estimated_hours": 3,
+      "executor": "ai",
+      "tags": ["performance", "memory"]
+    },
+
+    {
+      "id": "T4-006",
+      "phase": "M4.1",
+      "title": "dotnet publish 发布配置 + 单文件产出",
+      "description": "配置 csproj：PublishSingleFile=true, SelfContained=true, IncludeNativeLibrariesForSelfExtract, ReadyToRun。确认 Trim 模式不要裁剪导致 P/Invoke 缺失。",
+      "acceptance_criteria": [
+        "单文件 exe 大小 < 80MB",
+        "在未装 .NET SDK 的 Windows 10 21H2 上直接运行不报错",
+        "所有功能正常（托盘、Flyout、快捷键）"
+      ],
+      "depends_on": ["T4-005"],
+      "estimated_hours": 1.5,
+      "executor": "ai",
+      "tags": ["publish", "single-file", "distribution"]
+    },
+
+    {
+      "id": "T4-007",
+      "phase": "M4.1",
+      "title": "Inno Setup 安装包脚本（可选）",
+      "description": "编写 Inno Setup 6 .iss 脚本：安装到 Program Files、创建桌面快捷方式、可选开机自启、卸载清理 %AppData% 残留。若不做则至少提供 .zip 便携版。",
+      "acceptance_criteria": [
+        "安装包静默安装所有文件到 Program Files/PerAppTuner",
+        "卸载后无残留（注册表 + 文件 + 任务计划）"
+      ],
+      "depends_on": ["T4-006"],
+      "estimated_hours": 2,
+      "executor": "ai",
+      "tags": ["installer", "innosetup"],
+      "output_files": [
+        "installer/setup.iss"
+      ]
+    },
+
+    {
+      "id": "T4-008",
+      "phase": "M4.1",
+      "title": "GitHub Actions CI 流水线",
+      "description": "创建 .github/workflows/ci.yml：on push → restore + build + test (xUnit) → publish artifact (单文件 exe)。PR 时额外运行。",
+      "acceptance_criteria": [
+        "push 到 main 后 CI 自动运行并在 < 5min 内完成",
+        "单测全部通过",
+        "publish artifact 可下载"
+      ],
+      "depends_on": ["T4-006"],
+      "estimated_hours": 1.5,
+      "executor": "ai",
+      "tags": ["ci", "github-actions"],
+      "output_files": [
+        ".github/workflows/ci.yml"
+      ]
+    },
+
+    {
+      "id": "T4-009",
+      "phase": "M4.1",
+      "title": "v1.0.0 发布准备（Release Notes + VirusTotal 提交）",
+      "description": "撰写 v1.0.0 发布说明（含功能介绍、已知问题、AV 误报处理指引）。将二进制上传 VirusTotal 并提供 SHA256 checksum。SmartScreen 操作指引写入 README。对应 AD-12 决策。",
+      "acceptance_criteria": [
+        "GitHub Release 页面可见 v1.0.0，含 Release Notes 和 .exe 附件",
+        "Release Notes 中包含 SmartScreen 放行步骤（附截图）",
+        "SHA256 checksum 显示在 Release Notes 中"
+      ],
+      "depends_on": ["T4-007", "T4-008"],
+      "estimated_hours": 1.5,
+      "executor": "either",
+      "tags": ["release", "v1.0.0", "AD-12"]
+    },
+
+    {
+      "id": "T4-010",
+      "phase": "M4.1",
+      "title": "M4 全量回归测试",
+      "description": "对全部 12 条 AC 做全量回归 + 边界测试。覆盖 3 种显示器组合、2 种音频设备切换、休眠和热插拔。产出 v1.0.0 验收报告。",
+      "acceptance_criteria": [
+        "AC1~AC12 全部通过（包含 M4 新增的 AC7/AC8/AC9）",
+        "至少在 2 台不同品牌显示器上测试通过",
+        "休眠唤醒 5 次无异常",
+        "热插拔 10 次无崩溃"
+      ],
+      "depends_on": ["T4-009"],
+      "estimated_hours": 6,
+      "executor": "either",
+      "tags": ["acceptance", "M4-exit", "regression"]
+    }
+  ],
+
+  "task_summary": {
+    "total_tasks": 47,
+    "by_phase": {
+      "M1.0": 8,
+      "M1.1": 6,
+      "M1.2": 6,
+      "M1.3": 7,
+      "M2.1": 9,
+      "M2.2": 4,
+      "M3.1": 5,
+      "M4.1": 10
+    },
+    "total_hours": 113,
+    "ai_executable": 38,
+    "either_executable": 9,
+    "critical_path_task_ids": [
+      "T1-001", "T1-002", "T1-003", "T1-004", "T1-005", "T1-006",
+      "T1-007", "T1-008",
+      "T1-011", "T1-012", "T1-013", "T1-014", "T1-015", "T1-016",
+      "T1-021", "T1-022", "T1-023", "T1-024", "T1-025", "T1-026",
+      "T1-031", "T1-032", "T1-033", "T1-034",
+      "T1-035", "T1-036", "T1-037",
+      "T2-001", "T2-002", "T2-003", "T2-004", "T2-005", "T2-006",
+      "T2-007", "T2-008", "T2-009",
+      "T2-011", "T2-012", "T2-013", "T2-014",
+      "T3-001", "T3-002", "T3-003", "T3-004", "T3-005",
+      "T4-001", "T4-002", "T4-003", "T4-004", "T4-005",
+      "T4-006", "T4-007", "T4-008", "T4-009", "T4-010"
+    ]
+  }
+}

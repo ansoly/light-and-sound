@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>PerAppTuner.Infrastructure</RootNamespace>
+    <UseWindowsForms>true</UseWindowsForms>
+    <!-- User32HotkeyService 使用 HwndSource.AddHook (WPF interop) 接收 WM_HOTKEY -->
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\PerAppTuner.Core\PerAppTuner.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="NAudio" Version="2.2.*" />
+    <PackageReference Include="Microsoft.Windows.CsWin32" Version="0.3.*" />
+    <PackageReference Include="System.Management" Version="9.*" />
+  </ItemGroup>
+
+</Project>

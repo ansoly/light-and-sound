@@ -1,0 +1,158 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+
+  <!-- Tray Menu -->
+  <data name="Tray_EnableRules" xml:space="preserve">
+    <value>Enable All Rules</value>
+  </data>
+  <data name="Tray_ActiveRules" xml:space="preserve">
+    <value>Active Rules</value>
+  </data>
+  <data name="Tray_ActiveRules_None" xml:space="preserve">
+    <value>(None)</value>
+  </data>
+  <data name="Tray_OpenMain" xml:space="preserve">
+    <value>Open Main Window</value>
+  </data>
+  <data name="Tray_Exit" xml:space="preserve">
+    <value>Exit</value>
+  </data>
+  <data name="Tray_Paused" xml:space="preserve">
+    <value>PerAppTuner (Paused)</value>
+  </data>
+
+  <!-- Flyout -->
+  <data name="Flyout_AudioSection" xml:space="preserve">
+    <value>Audio Devices</value>
+  </data>
+  <data name="Flyout_OutputDevices" xml:space="preserve">
+    <value>Output</value>
+  </data>
+  <data name="Flyout_InputDevices" xml:space="preserve">
+    <value>Input</value>
+  </data>
+  <data name="Flyout_SetDefault" xml:space="preserve">
+    <value>Set Default</value>
+  </data>
+  <data name="Flyout_BrightnessSection" xml:space="preserve">
+    <value>Monitor Brightness</value>
+  </data>
+  <data name="Flyout_RestoreDefault" xml:space="preserve">
+    <value>Restore Default</value>
+  </data>
+  <data name="Flyout_Restored" xml:space="preserve">
+    <value>Defaults Restored</value>
+  </data>
+  <data name="Flyout_SaveDefaultHint" xml:space="preserve">
+    <value>Please save default configuration in Settings first</value>
+  </data>
+
+  <!-- Main Window -->
+  <data name="Main_Title" xml:space="preserve">
+    <value>PerAppTuner</value>
+  </data>
+  <data name="Main_RulesTab" xml:space="preserve">
+    <value>Rules</value>
+  </data>
+  <data name="Main_AudioDefaultTab" xml:space="preserve">
+    <value>Audio Default</value>
+  </data>
+  <data name="Main_BrightnessDefaultTab" xml:space="preserve">
+    <value>Brightness Default</value>
+  </data>
+  <data name="Main_HotkeysTab" xml:space="preserve">
+    <value>Hotkeys</value>
+  </data>
+  <data name="Main_AboutTab" xml:space="preserve">
+    <value>About</value>
+  </data>
+
+  <!-- Rule Editor -->
+  <data name="RuleEditor_Title" xml:space="preserve">
+    <value>Edit Rule</value>
+  </data>
+  <data name="RuleEditor_Name" xml:space="preserve">
+    <value>Rule Name</value>
+  </data>
+  <data name="RuleEditor_App" xml:space="preserve">
+    <value>Application</value>
+  </data>
+  <data name="RuleEditor_AudioDevice" xml:space="preserve">
+    <value>Audio Device</value>
+  </data>
+  <data name="RuleEditor_Brightness" xml:space="preserve">
+    <value>Brightness</value>
+  </data>
+  <data name="RuleEditor_Save" xml:space="preserve">
+    <value>Save</value>
+  </data>
+  <data name="RuleEditor_Cancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="RuleEditor_Delete" xml:space="preserve">
+    <value>Delete</value>
+  </data>
+  <data name="RuleEditor_DeleteConfirm" xml:space="preserve">
+    <value>Delete this rule?</value>
+  </data>
+
+  <!-- Hotkeys -->
+  <data name="Hotkey_ToggleAudio" xml:space="preserve">
+    <value>Toggle Audio Panel</value>
+  </data>
+  <data name="Hotkey_ToggleBrightness" xml:space="preserve">
+    <value>Toggle Brightness Panel</value>
+  </data>
+  <data name="Hotkey_RestoreAudio" xml:space="preserve">
+    <value>Restore Audio Default</value>
+  </data>
+  <data name="Hotkey_RestoreBrightness" xml:space="preserve">
+    <value>Restore Brightness Default</value>
+  </data>
+  <data name="Hotkey_PauseAll" xml:space="preserve">
+    <value>Pause All Rules</value>
+  </data>
+  <data name="Hotkey_Conflict" xml:space="preserve">
+    <value>Shortcut conflict detected, please rebind</value>
+  </data>
+  <data name="Hotkey_ResetDefault" xml:space="preserve">
+    <value>Reset to Default</value>
+  </data>
+
+  <!-- Common -->
+  <data name="Common_OK" xml:space="preserve">
+    <value>OK</value>
+  </data>
+  <data name="Common_Yes" xml:space="preserve">
+    <value>Yes</value>
+  </data>
+  <data name="Common_No" xml:space="preserve">
+    <value>No</value>
+  </data>
+  <data name="Common_Close" xml:space="preserve">
+    <value>Close</value>
+  </data>
+
+  <!-- Errors & Notifications -->
+  <data name="Error_SwitchAudio" xml:space="preserve">
+    <value>Audio switch failed: {0}</value>
+  </data>
+  <data name="Error_SwitchBrightness" xml:space="preserve">
+    <value>Brightness adjustment failed: {0}</value>
+  </data>
+  <data name="Notify_DeviceRemoved" xml:space="preserve">
+    <value>Device removed, switched to {0}</value>
+  </data>
+</root>

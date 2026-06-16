@@ -1,0 +1,295 @@
+{
+  "product": {
+    "name": "PerAppTuner",
+    "codename": "PerAppTuner",
+    "version": "0.2.0",
+    "platform": "Windows 10 / Windows 11",
+    "type": "桌面常驻工具 (Tray App)",
+    "language": "C# / .NET 9 + WPF（含 System.Windows.Forms 互操作）",
+    "summary": "一款驻留系统托盘的桌面控制中心，融合 EarTrumpet 式的音频设备面板、Twinkle Tray 式的外接显示器亮度面板，并在此之上提供"按应用自动切换"自动化能力。核心目的是消除用户每次启动新应用时手动调整音频与亮度的麻烦。"
+  },
+  "background": {
+    "problem": [
+      "用户在不同应用间切换时（会议、影音、游戏、写作）需要手动切耳机/音箱、调亮度，频繁且割裂。",
+      "Windows 原生不支持按应用粒度切换音频设备与外接显示器亮度。",
+      "现有方案（Twinkle Tray、Audio Switcher、EarTrumpet）功能割裂：Twinkle Tray 只能调亮度、EarTrumpet 只能管音频，没有把"应用上下文"作为统一触发源，也没有整合到同一个托盘入口。",
+      "用户偶尔想手动调整，也得在多个独立工具间切换。"
+    ],
+    "goals": [
+      "单一托盘入口，同时管理音频输出设备、外接显示器亮度、按应用自动化规则。",
+      "提供 EarTrumpet 级别的音频切换体验（多设备快速切换、音量条）。",
+      "提供 Twinkle Tray 级别的亮度调节体验（多显示器滑块、DDC 稳定调光）。",
+      "在此基础上，提供"应用启动/退出自动调整"自动化能力。",
+      "支持全局快捷键和软件内一键还原默认配置。",
+      "启动识别延迟 < 500ms；亮度调节可感成功率 ≥ 95%。",
+      "配置本地存储，开机自启，低资源占用（< 60MB RAM）。"
+    ],
+    "non_goals": [
+      "不做云同步、多用户体系。",
+      "不做屏幕色温/护眼（f.lux 范畴）。",
+      "不做笔记本内置屏的电源管理调光（Win10 移动中心已有）。",
+      "不做音频效果处理（均衡器、空间音效）。"
+    ]
+  },
+  "personas": [
+    {
+      "id": "P1",
+      "name": "外接显示器办公用户",
+      "scenario": "开会用耳机、平时用音箱；白天亮度高、夜里调低。",
+      "needs": ["按应用切音频", "按时间段或应用调亮度", "偶尔手动微调"]
+    },
+    {
+      "id": "P2",
+      "name": "影音/游戏用户",
+      "scenario": "打开游戏自动切耳机+调低亮度（夜间模式）。",
+      "needs": ["一键规则", "快速启用/禁用", "手动临时调整"]
+    },
+    {
+      "id": "P3",
+      "name": "工具整合偏好者",
+      "scenario": "不想装多个小工具，希望一个托盘入口同时管音频+亮度+自动化。",
+      "needs": ["替代 EarTrumpet + Twinkle Tray", "全局快捷键", "一键还原默认"]
+    }
+  ],
+  "core_features": [
+    {
+      "id": "F1",
+      "name": "应用监测与识别",
+      "priority": "P0",
+      "description": "实时监测系统中进程启动/退出事件，支持按可执行文件名匹配。",
+      "details": {
+        "mechanism": "WMI __InstanceCreationEvent / __InstanceDeletionEvent（root\\CIMV2, Win32_Process）",
+        "fallback": "Process.GetProcessesByName 轮询（间隔 1500ms）",
+        "match_rule": "进程名（.exe）大小写不敏感精确匹配",
+        "anti_misfire": "启动后稳定 300ms 才触发规则；闪退不触发",
+        "dedup_policy": "同一进程名视为同一应用，已激活状态下重复启动实例不重复触发（Q1 决策）"
+      }
+    },
+    {
+      "id": "F2",
+      "name": "音频设备自动切换",
+      "priority": "P0",
+      "description": "应用启动时切换默认音频输出设备；退出时还原（latest-wins 策略）。",
+      "details": {
+        "api": "NAudio 2.2.x（枚举+音量）+ CsWin32 源生成 IPolicyConfig COM（默认设备切换）",
+        "scope": "默认通信设备 + 默认多媒体设备（可选）",
+        "restore_policy": "进入时记录原设备 ID，退出时切回；但若新应用规则已在新值上激活，则跳过还原（Q2 决策：latest-wins）",
+        "background_behavior": "应用最小化/失去焦点时，不自动还原设备（Q3 决策：由用户/快捷键主动还原）",
+        "device_list_source": "MMDeviceEnumerator 枚举",
+        "edge_cases": ["设备被拔出时跳过并托盘提示", "多用户 RDP 会话下仅本地生效"]
+      }
+    },
+    {
+      "id": "F3",
+      "name": "外接显示器亮度调节",
+      "priority": "P0",
+      "description": "应用启动时调低/调高亮度，退出时按 latest-wins 还原。",
+      "details": {
+        "primary": "DDC/CI（SetMonitorBrightness / HighLevel + LowLevel 双路径）",
+        "fallback_chain": ["DDC HighLevel", "DDC LowLevel", "GDI Gamma Ramp"],
+        "throttle_ms": 200,
+        "retry": {"max": 3, "interval_ms": 150},
+        "pre_warm": true,
+        "restore_policy": "退出时还原到进入前亮度值；但若新应用规则已激活在另一亮度上，则跳过还原（Q2 决策：latest-wins）",
+        "background_behavior": "应用最小化/失去焦点时，不自动还原亮度（Q3 决策：保持当前值）",
+        "multi_monitor": "支持按规则指定目标显示器（全屏/扩展屏选择）"
+      }
+    },
+    {
+      "id": "F4",
+      "name": "规则管理",
+      "priority": "P0",
+      "description": "用户创建/编辑/删除/启停规则。",
+      "details": {
+        "rule_schema": {
+          "id": "uuid",
+          "name": "string",
+          "enabled": "bool",
+          "match": {"type": "process_name", "value": "string"},
+          "on_start": {
+            "audio": {"device_id": "string|null", "skip_if_same": true},
+            "brightness": {"percent": 0-100, "monitor_index": "all|0..N"}
+          },
+          "on_exit": {
+            "audio": {"restore": true},
+            "brightness": {"restore": true}
+          },
+          "cooldown_ms": 1500
+        },
+        "ui": "托盘菜单 → 规则管理窗口（WPF，左侧规则列表，右侧详情表单）",
+        "validation": "进程名校验、亮度 0-100、设备下拉选择"
+      }
+    },
+    {
+      "id": "F5",
+      "name": "应用选择器",
+      "priority": "P1",
+      "description": "在已安装程序中可视化挑选要关联的应用，而非手填 exe 名称。",
+      "details": {
+        "source": ["开始菜单快捷方式扫描", "正在运行的进程列表", "用户手动浏览 .exe"],
+        "fuzzy_search": true
+      }
+    },
+    {
+      "id": "F6",
+      "name": "系统托盘与快速控制",
+      "priority": "P1",
+      "description": "托盘常驻，支持一键暂停所有规则、查看当前激活规则、手动触发。",
+      "details": {
+        "menu": ["启用/暂停", "当前激活规则 (悬停)", "打开主界面", "退出"],
+        "notify": "调光/切音频失败时气泡提示"
+      }
+    },
+    {
+      "id": "F7",
+      "name": "开机自启",
+      "priority": "P2",
+      "description": "主方案通过 Task Scheduler 实现开机自启（延迟 30s、仅 AC 电源），兜底 HKCU Run 键。",
+      "details": {
+        "primary": "Task Scheduler（登录时触发，延迟 30s，仅 AC 电源运行）",
+        "fallback": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run",
+        "default": false,
+        "ui_toggle": true
+      }
+    },
+    {
+      "id": "F8",
+      "name": "日志与诊断",
+      "priority": "P2",
+      "description": "本地滚动日志，保留最近 7 天，便于排查调光失败。",
+      "details": {
+        "path": "%AppData%\\PerAppTuner\\logs\\app-YYYYMMDD.log",
+        "level": "Info 默认 / Debug 可选",
+        "export": "一键导出 zip 用于反馈"
+      }
+    },
+    {
+      "id": "F9",
+      "name": "全局快捷键",
+      "priority": "P1",
+      "description": "提供全局快捷键，让用户在不打开主窗口的情况下快速执行常见操作。",
+      "details": {
+        "default_bindings": {
+          "toggle_audio_panel": "Ctrl+Alt+A",
+          "toggle_brightness_panel": "Ctrl+Alt+B",
+          "restore_default_audio": "Ctrl+Alt+Shift+A",
+          "restore_default_brightness": "Ctrl+Alt+Shift+B",
+          "pause_all_rules": "Ctrl+Alt+P"
+        },
+        "user_configurable": true,
+        "scope": "全局（系统级）",
+        "conflict_check": "与系统/应用快捷键冲突时提示用户重新绑定"
+      }
+    },
+    {
+      "id": "F10",
+      "name": "手动音频控制面板（EarTrumpet 替代）",
+      "priority": "P0",
+      "description": "托盘点击后直接展示所有音频输出/输入设备，支持一键切换与音量条。",
+      "details": {
+        "ui": "托盘菜单展开式面板（非弹窗），类似 EarTrumpet 的飞溅式 UI",
+        "device_groups": ["输出设备", "输入设备", "通信设备"],
+        "per_device": ["设备图标（从注册表读取）", "设备名", "音量条 0-100", "设为默认按钮"],
+        "actions": ["切换默认输出/输入/通信设备", "调整每设备音量", "静音切换"],
+        "remember_default": "记录用户手动选择的"默认音频配置"，用于一键还原",
+        "refresh": "设备热插拔时实时刷新列表"
+      }
+    },
+    {
+      "id": "F11",
+      "name": "手动亮度控制面板（Twinkle Tray 替代）",
+      "priority": "P0",
+      "description": "托盘点击后直接展示所有外接显示器，支持滑块调亮度。",
+      "details": {
+        "ui": "托盘菜单展开式面板，每个显示器一行",
+        "per_monitor": ["显示器名称（从 EDID 读取）", "亮度滑块 0-100", "当前值实时回显", "调光模式指示（HighLevel/LowLevel/Gamma）"],
+        "actions": ["拖动滑块调亮度", "点击恢复默认亮度"],
+        "remember_default": "记录用户手动设置的"默认亮度配置"，用于一键还原",
+        "refresh": "显示器热插拔时实时刷新"
+      }
+    },
+    {
+      "id": "F12",
+      "name": "一键还原默认配置",
+      "priority": "P0",
+      "description": "主界面、托盘菜单、快捷键均提供"还原默认"按钮，把音频和亮度恢复为用户设定的默认值。",
+      "details": {
+        "scope": "音频设备 + 显示器亮度",
+        "default_source": "用户主动设置（首次启动时引导用户保存当前状态为默认）",
+        "entry_points": ["托盘菜单项", "主窗口按钮", "全局快捷键 (F9 定义)"],
+        "feedback": "执行后托盘气泡提示"已还原默认""
+      }
+    }
+  ],
+  "non_functional_requirements": {
+    "performance": {
+      "startup_trigger_latency_ms": "<= 500",
+      "memory_mb": "<= 60",
+      "cpu_idle_percent": "<= 1",
+      "tray_panel_open_ms": "<= 100"
+    },
+    "reliability": {
+      "brightness_success_rate": ">= 95% (典型外接显示器)",
+      "audio_switch_success_rate": ">= 99%",
+      "auto_recover": "显示器热插拔、休眠唤醒后规则状态自愈"
+    },
+    "compatibility": {
+      "os": ["Windows 10 21H2+", "Windows 11"],
+      "display_apis": ["DDC/CI (Dxva2)", "GDI Gamma"],
+      "audio_apis": ["MMDevice", "PolicyConfigClient COM"]
+    },
+    "security": {
+      "elevation": "默认非管理员；仅当选择 DDC 设备失败时按需请求 UAC",
+      "data_storage": "JSON 明文（规则数据）+ DPAPI 加密（敏感字段：设备硬件 ID、快捷键绑定）"
+    },
+    "i18n": ["zh-CN", "en-US"]
+  },
+  "ui_ux": {
+    "principles": [
+      "配置 < 3 次点击可达",
+      "失败可重试可见",
+      "不打扰：非错误不弹窗",
+      "托盘左键单击 = 弹出快速面板（音频+亮度合并），右键 = 菜单"
+    ],
+    "screens": [
+      {"name": "托盘快速面板", "size": "自适应内容", "elements": ["音频设备列表（含音量条）", "显示器亮度列表（含滑块）", "一键还原默认按钮", "进入主界面入口", "暂停所有规则开关"]},
+      {"name": "托盘右键菜单", "size": "n/a", "elements": ["暂停/启用", "设置默认配置", "主界面", "退出"]},
+      {"name": "主窗口", "size": "900x600", "elements": ["左侧 Tab：规则/音频默认/亮度默认/快捷键/关于", "规则列表", "新增/删除/启停按钮", "导入/导出"]},
+      {"name": "规则编辑", "size": "640x560", "elements": ["应用选择器", "音频设备下拉", "亮度滑块", "目标显示器多选", "保存/取消"]},
+      {"name": "快捷键设置", "size": "560x420", "elements": ["5 个默认快捷键的捕获/重绑", "冲突检测提示", "恢复默认按钮"]},
+      {"name": "首次启动引导", "size": "480x320", "elements": ["介绍面板", "保存当前音频配置为默认", "保存当前亮度为默认"]}
+    ]
+  },
+  "acceptance_criteria": [
+    "AC1: 新增规则并保存，触发目标进程启动，1 秒内音频切换完成且亮度生效。",
+    "AC2: 同一进程名重复启动实例（如开多个 Chrome 窗口）只触发一次规则。",
+    "AC3: 进程 A 退出时，若无新规则激活，则还原音频/亮度到 A 启动前的状态。",
+    "AC4: 进程 A 退出瞬间进程 B 启动，音频/亮度直接以 B 规则的值为准，不做中间还原（latest-wins）。",
+    "AC5: 应用最小化/失去焦点时，音频与亮度保持当前值，不自动还原。",
+    "AC6: DDC 调光连续失败 3 次自动降级到 Gamma，托盘面板上显示当前调光模式。",
+    "AC7: 显示器断开重连后，规则在下次触发时正常生效或优雅降级。",
+    "AC8: 暂停开关打开后，所有规则不触发，托盘图标显示"已暂停"状态。",
+    "AC9: 托盘左键单击在 100ms 内弹出快速面板，能完成音频切换和亮度调节。",
+    "AC10: 全局快捷键 Ctrl+Alt+Shift+A 在任何前台应用下都能触发音频还原。",
+    "AC11: 一键还原默认按钮在 1 秒内把音频设备和亮度恢复到用户保存的默认配置。",
+    "AC12: 首次启动引导允许用户保存当前状态为默认配置。"
+  ],
+  "out_of_scope_v1": [
+    "麦克风/输入设备切换（F10 已包含输入设备显示，但不做自动化规则）",
+    "色温/蓝光调节",
+    "云端规则同步",
+    "移动端控制",
+    "音频效果（均衡器、空间音效、噪声抑制）"
+  ],
+  "resolved_decisions": [
+    "D1: 同一应用多实例 = 1 次触发（已写入 F1.dedup_policy）",
+    "D2: latest-wins 还原策略：退出还原与新规则进入冲突时，新值直接覆盖（已写入 F2/F3.restore_policy）",
+    "D3: 应用切到后台/最小化不自动还原；提供快捷键与一键还原按钮由用户主动控制（已写入 F2/F3.background_behavior、F9、F12）"
+  ],
+  "milestones": [
+    {"phase": "M1 核心控制 + 自动化 MVP", "duration": "1.5 周", "scope": ["F1 进程监测", "F10 手动音频面板 (EarTrumpet 替代)", "F11 手动亮度面板 (Twinkle Tray 替代)", "F12 一键还原默认", "F6 托盘 + 快速面板"]},
+    {"phase": "M2 自动化规则 + 快捷键", "duration": "1 周", "scope": ["F2 音频自动切换", "F3 亮度自动调节", "F4 规则管理", "F5 应用选择器", "F9 全局快捷键"]},
+    {"phase": "M3 完善", "duration": "0.5 周", "scope": ["F7 开机自启", "F8 日志与诊断", "首次启动引导"]},
+    {"phase": "M4 打磨发布", "duration": "1 周", "scope": ["多显示器健壮性", "休眠恢复", "热插拔", "性能优化", "打包签名发布"]}
+  ]
+}

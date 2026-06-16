@@ -1,0 +1,55 @@
+<UserControl x:Class="PerAppTuner.UI.Controls.MonitorBrightnessItem"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Height="44">
+
+    <Grid Margin="8,4">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" MinWidth="130" />
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="130" />
+        </Grid.ColumnDefinitions>
+
+        <!-- 显示器名称 + 调光模式标签 -->
+        <StackPanel Grid.Column="0" VerticalAlignment="Center">
+            <TextBlock Text="{Binding MonitorName}"
+                       FontSize="13"
+                       TextTrimming="CharacterEllipsis" />
+            <TextBlock FontSize="10"
+                       Margin="0,2,0,0">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding ModeText}" Value="DDC">
+                                <Setter Property="Text" Value="DDC/CI" />
+                                <Setter Property="Foreground" Value="Green" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding ModeText}" Value="Gamma">
+                                <Setter Property="Text" Value="Gamma (色彩可能偏差)" />
+                                <Setter Property="Foreground" Value="Orange" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+        </StackPanel>
+
+        <!-- 亮度百分比 -->
+        <TextBlock Grid.Column="1"
+                   Text="{Binding Brightness, StringFormat={}{0}%}"
+                   FontSize="13" Width="40"
+                   VerticalAlignment="Center"
+                   TextAlignment="Right"
+                   Margin="4,0" />
+
+        <!-- 亮度滑块 -->
+        <Slider Grid.Column="2"
+                Value="{Binding Brightness, Delay=300}"
+                Minimum="0" Maximum="100"
+                Width="120"
+                VerticalAlignment="Center"
+                IsSnapToTickEnabled="True"
+                TickFrequency="5"
+                Thumb.DragCompleted="OnDragCompleted" />
+    </Grid>
+</UserControl>
