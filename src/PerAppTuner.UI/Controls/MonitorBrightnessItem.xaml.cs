@@ -3,7 +3,7 @@ using System.Windows.Controls.Primitives;
 
 namespace PerAppTuner.UI.Controls;
 
-public partial class MonitorBrightnessItem : UserControl
+public partial class MonitorBrightnessItem : System.Windows.Controls.UserControl
 {
     public MonitorBrightnessItem()
     {

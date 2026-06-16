@@ -1,20 +1,2 @@
-; Audio: IPolicyConfig COM 接口 — 默认音频设备切换
-IPolicyConfig
-IPolicyConfigVista
-IPolicyConfig10
-
-; Display: Dxva2 DDC/CI 亮度控制
-GetMonitorBrightness
-SetMonitorBrightness
-GetPhysicalMonitorsFromHMONITOR
-DestroyPhysicalMonitors
-EnumDisplayMonitors
-GetNumberOfPhysicalMonitorsFromHMONITOR
-
-; Hotkey: 全局快捷键
 RegisterHotKey
 UnregisterHotKey
-
-; DPAPI: 数据保护
-CryptProtectData
-CryptUnprotectData

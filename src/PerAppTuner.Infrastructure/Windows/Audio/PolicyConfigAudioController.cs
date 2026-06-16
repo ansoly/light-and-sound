@@ -1,12 +1,11 @@
 using PerAppTuner.Core.Abstractions;
 using PerAppTuner.Core.Models;
-using Windows.Win32.Media.Audio;
 
 namespace PerAppTuner.Infrastructure.Windows.Audio;
 
 /// <summary>
-/// 通过 CsWin32 源生成的 IPolicyConfig COM 绑定实现默认音频设备切换。
-/// AD-02 强制约束: 禁止手写 [ComImport]/[Guid]，所有 COM interop 由 CsWin32 源生成。
+/// 通过手动定义的 IPolicyConfig COM 绑定实现默认音频设备切换。
+/// 这些接口未在公开 Windows SDK 记录，故在 NativeComInterfaces.cs 中手写定义。
 /// </summary>
 public sealed class PolicyConfigAudioController
 {
@@ -29,11 +28,10 @@ public sealed class PolicyConfigAudioController
 
             var erole = role switch
             {
-                AudioDeviceType.Communication => Windows.Win32.Media.Audio.ERole.eCommunications,
-                _ => Windows.Win32.Media.Audio.ERole.eMultimedia
+                AudioDeviceType.Communication => ERole.eCommunications,
+                _ => ERole.eMultimedia
             };
 
-            // CsWin32 源生成的方法签名: SetDefaultEndpoint(PCWSTR deviceId, ERole role)
             config.SetDefaultEndpoint(deviceId, erole);
             return true;
         }
@@ -44,12 +42,11 @@ public sealed class PolicyConfigAudioController
     }
 
     /// <summary>
-    /// 尝试通过 IPolicyConfig10（Win10+）设置默认设备，支持按进程设置。
-    /// 优先调用 IPolicyConfig，失败后尝试 IPolicyConfigVista。
+    /// 尝试通过 IPolicyConfigVista（Win7+）设置默认设备。
+    /// 优先调用 IPolicyConfig，失败后尝试此路径。
     /// </summary>
     public bool SetDefaultEndpointFallback(string deviceId)
     {
-        // 降级链：IPolicyConfig → IPolicyConfigVista (同接口不同 CLSID)
         try
         {
             // IPolicyConfigVista CLSID: {294935CE-F637-4E7C-A41B-AB255460B862}
@@ -58,7 +55,7 @@ public sealed class PolicyConfigAudioController
                 Type.GetTypeFromCLSID(vistaClsid)
                 ?? throw new InvalidOperationException("IPolicyConfigVista COM 组件未注册"));
 
-            config.SetDefaultEndpoint(deviceId, Windows.Win32.Media.Audio.ERole.eMultimedia);
+            config.SetDefaultEndpoint(deviceId, ERole.eMultimedia);
             return true;
         }
         catch

@@ -47,17 +47,17 @@ public class RuleEngineActionTests
     public async Task Given_RuleWithAudioAction_When_ManualTrigger_Then_CallsSetDefaultDevice()
     {
         var rule = CreateRule(audioDeviceId: "headphones_usb_01");
-        _audioMock.Setup(a => a.GetDefaultDeviceIdAsync())
+        _audioMock.Setup(a => a.GetDefaultDeviceIdAsync(It.IsAny<AudioDeviceType>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync("speakers_default");
-        _audioMock.Setup(a => a.SetDefaultDeviceAsync(It.IsAny<string>()))
+        _audioMock.Setup(a => a.SetDefaultDeviceAsync(It.IsAny<string>(), It.IsAny<AudioDeviceType>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
-        _displayMock.Setup(d => d.GetMonitorsAsync())
+        _displayMock.Setup(d => d.GetMonitorsAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new List<MonitorInfo>());
 
         var engine = CreateEngine();
         await engine.ManualTriggerAsync(rule);
 
-        _audioMock.Verify(a => a.SetDefaultDeviceAsync("headphones_usb_01"), Times.Once,
+        _audioMock.Verify(a => a.SetDefaultDeviceAsync("headphones_usb_01", It.IsAny<AudioDeviceType>(), It.IsAny<CancellationToken>()), Times.Once,
             "应调用 SetDefaultDeviceAsync 并传入正确的设备 ID");
     }
 
@@ -65,13 +65,13 @@ public class RuleEngineActionTests
     public async Task Given_RuleWithoutAudioAction_When_ManualTrigger_Then_DoesNotCallSetDefaultDevice()
     {
         var rule = CreateRule(audioDeviceId: null); // 无音频动作
-        _displayMock.Setup(d => d.GetMonitorsAsync())
+        _displayMock.Setup(d => d.GetMonitorsAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new List<MonitorInfo>());
 
         var engine = CreateEngine();
         await engine.ManualTriggerAsync(rule);
 
-        _audioMock.Verify(a => a.SetDefaultDeviceAsync(It.IsAny<string>()), Times.Never,
+        _audioMock.Verify(a => a.SetDefaultDeviceAsync(It.IsAny<string>(), It.IsAny<AudioDeviceType>(), It.IsAny<CancellationToken>()), Times.Never,
             "无音频动作的规则不应调用音频切换");
     }
 
@@ -81,15 +81,15 @@ public class RuleEngineActionTests
     public async Task Given_AlreadyOnTargetDevice_When_ManualTrigger_Then_SkipsSetDefaultDevice()
     {
         var rule = CreateRule(audioDeviceId: "headphones_01", skipIfSame: true);
-        _audioMock.Setup(a => a.GetDefaultDeviceIdAsync())
+        _audioMock.Setup(a => a.GetDefaultDeviceIdAsync(It.IsAny<AudioDeviceType>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync("headphones_01"); // 已经在目标设备
-        _displayMock.Setup(d => d.GetMonitorsAsync())
+        _displayMock.Setup(d => d.GetMonitorsAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new List<MonitorInfo>());
 
         var engine = CreateEngine();
         await engine.ManualTriggerAsync(rule);
 
-        _audioMock.Verify(a => a.SetDefaultDeviceAsync(It.IsAny<string>()), Times.Never,
+        _audioMock.Verify(a => a.SetDefaultDeviceAsync(It.IsAny<string>(), It.IsAny<AudioDeviceType>(), It.IsAny<CancellationToken>()), Times.Never,
             "SkipIfSame=true 且已在目标设备时应跳过切换");
     }
 
@@ -97,17 +97,17 @@ public class RuleEngineActionTests
     public async Task Given_DifferentDevice_When_ManualTrigger_Then_DoesCallSetDefaultDevice()
     {
         var rule = CreateRule(audioDeviceId: "headphones_01", skipIfSame: true);
-        _audioMock.Setup(a => a.GetDefaultDeviceIdAsync())
+        _audioMock.Setup(a => a.GetDefaultDeviceIdAsync(It.IsAny<AudioDeviceType>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync("speakers_02"); // 在不同设备
-        _audioMock.Setup(a => a.SetDefaultDeviceAsync("headphones_01"))
+        _audioMock.Setup(a => a.SetDefaultDeviceAsync("headphones_01", It.IsAny<AudioDeviceType>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
-        _displayMock.Setup(d => d.GetMonitorsAsync())
+        _displayMock.Setup(d => d.GetMonitorsAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new List<MonitorInfo>());
 
         var engine = CreateEngine();
         await engine.ManualTriggerAsync(rule);
 
-        _audioMock.Verify(a => a.SetDefaultDeviceAsync("headphones_01"), Times.Once,
+        _audioMock.Verify(a => a.SetDefaultDeviceAsync("headphones_01", It.IsAny<AudioDeviceType>(), It.IsAny<CancellationToken>()), Times.Once,
             "SkipIfSame=true 但不在目标设备时应执行切换");
     }
 
@@ -122,15 +122,15 @@ public class RuleEngineActionTests
             new() { Id = "ddc_mon1", MonitorIndex = 0 },
             new() { Id = "ddc_mon2", MonitorIndex = 1 }
         };
-        _displayMock.Setup(d => d.GetMonitorsAsync()).ReturnsAsync(monitors);
-        _displayMock.Setup(d => d.SetBrightnessAsync(It.IsAny<string>(), It.IsAny<int>()))
+        _displayMock.Setup(d => d.GetMonitorsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(monitors);
+        _displayMock.Setup(d => d.SetBrightnessAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
 
         var engine = CreateEngine();
         await engine.ManualTriggerAsync(rule);
 
-        _displayMock.Verify(d => d.SetBrightnessAsync("ddc_mon1", 75), Times.Once);
-        _displayMock.Verify(d => d.SetBrightnessAsync("ddc_mon2", 75), Times.Once,
+        _displayMock.Verify(d => d.SetBrightnessAsync("ddc_mon1", 75, It.IsAny<CancellationToken>()), Times.Once);
+        _displayMock.Verify(d => d.SetBrightnessAsync("ddc_mon2", 75, It.IsAny<CancellationToken>()), Times.Once,
             "MonitorIndex=-1 时应设置所有显示器");
     }
 
@@ -143,15 +143,15 @@ public class RuleEngineActionTests
             new() { Id = "ddc_mon1", MonitorIndex = 0 },
             new() { Id = "ddc_mon2", MonitorIndex = 1 }
         };
-        _displayMock.Setup(d => d.GetMonitorsAsync()).ReturnsAsync(monitors);
-        _displayMock.Setup(d => d.SetBrightnessAsync(It.IsAny<string>(), It.IsAny<int>()))
+        _displayMock.Setup(d => d.GetMonitorsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(monitors);
+        _displayMock.Setup(d => d.SetBrightnessAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
 
         var engine = CreateEngine();
         await engine.ManualTriggerAsync(rule);
 
-        _displayMock.Verify(d => d.SetBrightnessAsync("ddc_mon1", 40), Times.Once);
-        _displayMock.Verify(d => d.SetBrightnessAsync("ddc_mon2", It.IsAny<int>()), Times.Never,
+        _displayMock.Verify(d => d.SetBrightnessAsync("ddc_mon1", 40, It.IsAny<CancellationToken>()), Times.Once);
+        _displayMock.Verify(d => d.SetBrightnessAsync("ddc_mon2", It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never,
             "仅应调节指定索引的显示器");
     }
 
@@ -159,13 +159,13 @@ public class RuleEngineActionTests
     public async Task Given_RuleWithoutBrightness_When_ManualTrigger_Then_DoesNotCallSetBrightness()
     {
         var rule = CreateRule(brightnessPercent: -1); // 无亮度动作
-        _displayMock.Setup(d => d.GetMonitorsAsync())
+        _displayMock.Setup(d => d.GetMonitorsAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new List<MonitorInfo>());
 
         var engine = CreateEngine();
         await engine.ManualTriggerAsync(rule);
 
-        _displayMock.Verify(d => d.SetBrightnessAsync(It.IsAny<string>(), It.IsAny<int>()), Times.Never,
+        _displayMock.Verify(d => d.SetBrightnessAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never,
             "无亮度动作的规则不应调用亮度调节");
     }
 
@@ -192,9 +192,9 @@ public class RuleEngineActionTests
     public async Task Given_AudioControllerThrows_When_ManualTrigger_Then_DoesNotCrash()
     {
         var rule = CreateRule(audioDeviceId: "bad_device");
-        _audioMock.Setup(a => a.GetDefaultDeviceIdAsync())
+        _audioMock.Setup(a => a.GetDefaultDeviceIdAsync(It.IsAny<AudioDeviceType>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("Device not found"));
-        _displayMock.Setup(d => d.GetMonitorsAsync())
+        _displayMock.Setup(d => d.GetMonitorsAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new List<MonitorInfo>());
 
         var engine = CreateEngine();
@@ -208,7 +208,7 @@ public class RuleEngineActionTests
     public async Task Given_DisplayControllerThrows_When_ManualTrigger_Then_DoesNotCrash()
     {
         var rule = CreateRule(brightnessPercent: 50);
-        _displayMock.Setup(d => d.GetMonitorsAsync())
+        _displayMock.Setup(d => d.GetMonitorsAsync(It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("DDC communication failed"));
 
         var engine = CreateEngine();
@@ -225,12 +225,12 @@ public class RuleEngineActionTests
         var rule1 = CreateRule(audioDeviceId: "device_A", brightnessPercent: 30);
         var rule2 = CreateRule(audioDeviceId: "device_B", brightnessPercent: 80);
 
-        _audioMock.Setup(a => a.GetDefaultDeviceIdAsync()).ReturnsAsync("default");
-        _audioMock.Setup(a => a.SetDefaultDeviceAsync(It.IsAny<string>()))
+        _audioMock.Setup(a => a.GetDefaultDeviceIdAsync(It.IsAny<AudioDeviceType>(), It.IsAny<CancellationToken>())).ReturnsAsync("default");
+        _audioMock.Setup(a => a.SetDefaultDeviceAsync(It.IsAny<string>(), It.IsAny<AudioDeviceType>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
-        _displayMock.Setup(d => d.GetMonitorsAsync())
+        _displayMock.Setup(d => d.GetMonitorsAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new List<MonitorInfo> { new() { Id = "mon1", MonitorIndex = 0 } });
-        _displayMock.Setup(d => d.SetBrightnessAsync(It.IsAny<string>(), It.IsAny<int>()))
+        _displayMock.Setup(d => d.SetBrightnessAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
 
         var engine = CreateEngine();
@@ -239,8 +239,8 @@ public class RuleEngineActionTests
         await engine.ManualTriggerAsync(rule2);
 
         // 验证每个规则的音频切换用了正确参数
-        _audioMock.Verify(a => a.SetDefaultDeviceAsync("device_A"), Times.Once);
-        _audioMock.Verify(a => a.SetDefaultDeviceAsync("device_B"), Times.Once);
+        _audioMock.Verify(a => a.SetDefaultDeviceAsync("device_A", It.IsAny<AudioDeviceType>(), It.IsAny<CancellationToken>()), Times.Once);
+        _audioMock.Verify(a => a.SetDefaultDeviceAsync("device_B", It.IsAny<AudioDeviceType>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -251,8 +251,8 @@ public class RuleEngineActionTests
         var rule100 = CreateRule(brightnessPercent: 100);
 
         var monitors = new List<MonitorInfo> { new() { Id = "mon", MonitorIndex = 0 } };
-        _displayMock.Setup(d => d.GetMonitorsAsync()).ReturnsAsync(monitors);
-        _displayMock.Setup(d => d.SetBrightnessAsync(It.IsAny<string>(), It.IsAny<int>()))
+        _displayMock.Setup(d => d.GetMonitorsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(monitors);
+        _displayMock.Setup(d => d.SetBrightnessAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
 
         var engine = CreateEngine();
@@ -261,9 +261,9 @@ public class RuleEngineActionTests
         await engine.ManualTriggerAsync(rule50);
         await engine.ManualTriggerAsync(rule100);
 
-        _displayMock.Verify(d => d.SetBrightnessAsync("mon", 0), Times.Once, "0% 应正确传递");
-        _displayMock.Verify(d => d.SetBrightnessAsync("mon", 50), Times.Once, "50% 应正确传递");
-        _displayMock.Verify(d => d.SetBrightnessAsync("mon", 100), Times.Once, "100% 应正确传递");
+        _displayMock.Verify(d => d.SetBrightnessAsync("mon", 0, It.IsAny<CancellationToken>()), Times.Once, "0% 应正确传递");
+        _displayMock.Verify(d => d.SetBrightnessAsync("mon", 50, It.IsAny<CancellationToken>()), Times.Once, "50% 应正确传递");
+        _displayMock.Verify(d => d.SetBrightnessAsync("mon", 100, It.IsAny<CancellationToken>()), Times.Once, "100% 应正确传递");
     }
 
     // ────────── Cooldown 延迟 ──────────
@@ -273,10 +273,10 @@ public class RuleEngineActionTests
     {
         var rule = CreateRule(audioDeviceId: "target");
         rule.CooldownMs = 100;
-        _audioMock.Setup(a => a.GetDefaultDeviceIdAsync()).ReturnsAsync("source");
-        _audioMock.Setup(a => a.SetDefaultDeviceAsync("target"))
+        _audioMock.Setup(a => a.GetDefaultDeviceIdAsync(It.IsAny<AudioDeviceType>(), It.IsAny<CancellationToken>())).ReturnsAsync("source");
+        _audioMock.Setup(a => a.SetDefaultDeviceAsync("target", It.IsAny<AudioDeviceType>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
-        _displayMock.Setup(d => d.GetMonitorsAsync())
+        _displayMock.Setup(d => d.GetMonitorsAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new List<MonitorInfo>());
 
         var engine = CreateEngine();

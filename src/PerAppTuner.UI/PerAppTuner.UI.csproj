@@ -10,7 +10,8 @@
     <!-- AD-01: WPF + WinForms 托盘互操作，需要同时启用两个框架 -->
     <UseWindowsForms>true</UseWindowsForms>
     <RootNamespace>PerAppTuner.UI</RootNamespace>
-    <ApplicationIcon>Resources\app.ico</ApplicationIcon>
+    <StartupObject>PerAppTuner.UI.Program</StartupObject>
+
   </PropertyGroup>
 
   <!-- T4-006: 单文件自包含发布配置 -->

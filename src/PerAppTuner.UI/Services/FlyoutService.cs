@@ -14,7 +14,7 @@ public sealed class FlyoutService : IDisposable
 {
     private readonly QuickFlyoutViewModel _viewModel;
     private readonly QuickFlyout _flyout;
-    private Popup? _popup;
+    private System.Windows.Controls.Primitives.Popup? _popup;
     private bool _isOpen;
 
     public FlyoutService(QuickFlyoutViewModel viewModel)
@@ -23,7 +23,7 @@ public sealed class FlyoutService : IDisposable
         _flyout = new QuickFlyout { DataContext = viewModel };
 
         // AD-01: 预加载 Flyout，触发 BAML 编译避免首弹出 GC 停顿 > 100ms
-        _flyout.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        _flyout.Measure(new System.Windows.Size(double.PositiveInfinity, double.PositiveInfinity));
         _flyout.Arrange(new Rect(0, 0, _flyout.DesiredSize.Width, _flyout.DesiredSize.Height));
     }
 
@@ -40,7 +40,7 @@ public sealed class FlyoutService : IDisposable
 
         await _viewModel.OpenAsync();
 
-        _popup = new Popup
+        _popup = new System.Windows.Controls.Primitives.Popup
         {
             Child = _flyout,
             Placement = PlacementMode.AbsolutePoint,
@@ -61,7 +61,7 @@ public sealed class FlyoutService : IDisposable
     public async Task HideAsync()
     {
         _isOpen = false;
-        _popup?.Close();
+        if (_popup != null) _popup.IsOpen = false;
         _popup = null;
         await _viewModel.CloseAsync();
     }
@@ -70,6 +70,6 @@ public sealed class FlyoutService : IDisposable
 
     public void Dispose()
     {
-        _popup?.Close();
+        if (_popup != null) _popup.IsOpen = false;
     }
 }

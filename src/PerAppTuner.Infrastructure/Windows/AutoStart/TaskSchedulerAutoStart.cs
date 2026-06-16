@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO;
 using Microsoft.Win32;
 using PerAppTuner.Core.Abstractions;
 using Serilog;
@@ -93,7 +94,7 @@ public sealed class TaskSchedulerAutoStart : IAutoStartProvider
     {
         try
         {
-            using var process = new Process
+            using var process = new System.Diagnostics.Process
             {
                 StartInfo = new ProcessStartInfo
                 {

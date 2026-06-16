@@ -14,7 +14,6 @@ public sealed class WmiProcessMonitor : IProcessMonitor, IDisposable
     private ManagementEventWatcher? _startWatcher;
     private ManagementEventWatcher? _stopWatcher;
     private readonly SynchronizationContext? _syncContext;
-    private int _activeCount;
 
     // 同进程名多实例计数（去重：仅首次启动/末次退出触发事件）
     private readonly Dictionary<string, int> _processCount = new(StringComparer.OrdinalIgnoreCase);
@@ -30,7 +29,7 @@ public sealed class WmiProcessMonitor : IProcessMonitor, IDisposable
     {
         try
         {
-            using var scope = new ManagementScope(@"\\.\root\CIMV2");
+            var scope = new ManagementScope(@"\\.\root\CIMV2");
             scope.Options.Timeout = TimeSpan.FromSeconds(2);
             scope.Connect();
             return scope.IsConnected;

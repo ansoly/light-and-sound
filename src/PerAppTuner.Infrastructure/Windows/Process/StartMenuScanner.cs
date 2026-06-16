@@ -1,3 +1,5 @@
+using System.IO;
+
 namespace PerAppTuner.Infrastructure.Windows.Process;
 
 /// <summary>

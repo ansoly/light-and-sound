@@ -12,7 +12,7 @@ public sealed class PollingProcessMonitor : IProcessMonitor, IDisposable
 {
     private const int PollIntervalMs = 1500;
 
-    private Timer? _timer;
+    private System.Threading.Timer? _timer;
     private readonly SynchronizationContext? _syncContext;
     private HashSet<string> _previousProcesses = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, int> _processCount = new(StringComparer.OrdinalIgnoreCase);
@@ -33,7 +33,7 @@ public sealed class PollingProcessMonitor : IProcessMonitor, IDisposable
             return;
 
         _previousProcesses = GetCurrentProcessNames();
-        _timer = new Timer(OnPoll, null, PollIntervalMs, PollIntervalMs);
+        _timer = new System.Threading.Timer(OnPoll, null, PollIntervalMs, PollIntervalMs);
         IsMonitoring = true;
         _isRunning = true;
     }

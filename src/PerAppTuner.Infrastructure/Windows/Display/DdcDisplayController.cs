@@ -1,7 +1,5 @@
+using System.Runtime.InteropServices;
 using PerAppTuner.Core.Models;
-using Windows.Win32;
-using Windows.Win32.Graphics.Gdi;
-using Windows.Win32.Devices.Display;
 
 namespace PerAppTuner.Infrastructure.Windows.Display;
 
@@ -12,32 +10,84 @@ namespace PerAppTuner.Infrastructure.Windows.Display;
 /// </summary>
 public sealed class DdcDisplayController
 {
+    // ────────── P/Invoke 声明 ──────────
+
+    [DllImport("user32.dll")]
+    private static extern bool EnumDisplayMonitors(IntPtr hdc, IntPtr lprcClip,
+        MonitorEnumProc lpfnEnum, IntPtr dwData);
+
+    private delegate bool MonitorEnumProc(IntPtr hMonitor, IntPtr hdc,
+        ref RECT lprcMonitor, IntPtr dwData);
+
+    [DllImport("dxva2.dll")]
+    private static extern bool GetNumberOfPhysicalMonitorsFromHMONITOR(
+        IntPtr hMonitor, out uint pdwNumberOfPhysicalMonitors);
+
+    [DllImport("dxva2.dll")]
+    private static extern bool GetPhysicalMonitorsFromHMONITOR(
+        IntPtr hMonitor, uint dwPhysicalMonitorArraySize,
+        [Out] PHYSICAL_MONITOR[] pPhysicalMonitorArray);
+
+    [DllImport("dxva2.dll")]
+    private static extern bool DestroyPhysicalMonitors(
+        uint dwPhysicalMonitorArraySize,
+        [In] PHYSICAL_MONITOR[] pPhysicalMonitorArray);
+
+    [DllImport("dxva2.dll")]
+    private static extern bool GetMonitorBrightness(
+        IntPtr hMonitor, out uint pdwMinimumBrightness,
+        out uint pdwCurrentBrightness, out uint pdwMaximumBrightness);
+
+    [DllImport("dxva2.dll")]
+    private static extern bool SetMonitorBrightness(
+        IntPtr hMonitor, uint dwNewBrightness);
+
+    [DllImport("dxva2.dll")]
+    private static extern bool SetVCPFeature(
+        IntPtr hMonitor, byte bVCPCode, uint dwNewValue);
+
+    // ────────── 结构体 ──────────
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RECT
+    {
+        public int Left, Top, Right, Bottom;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct PHYSICAL_MONITOR
+    {
+        public IntPtr hPhysicalMonitor;
+
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)]
+        public string szPhysicalMonitorDescription;
+    }
+
+    // ────────── 公共方法 ──────────
+
     /// <summary>
     /// 获取所有支持 DDC/CI 的外接显示器。
     /// </summary>
     public List<MonitorInfo> GetMonitors()
     {
         var monitors = new List<MonitorInfo>();
+        var index = 0;
 
-        // 枚举所有显示器 HMONITOR
-        PInvoke.EnumDisplayMonitors(
-            HDC.Null,
-            lpRect: null,
-            callback: (HMONITOR hMonitor, HDC hdc, ref RECT rect, LPARAM lParam) =>
+        EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero,
+            (IntPtr hMonitor, IntPtr hdc, ref RECT lprcMonitor, IntPtr dwData) =>
             {
                 try
                 {
-                    var monitor = GetMonitorInfo(hMonitor, monitors.Count);
+                    var monitor = GetMonitorInfo(hMonitor, index);
                     if (monitor != null)
+                    {
                         monitors.Add(monitor);
+                        index++;
+                    }
                 }
-                catch
-                {
-                    // 单个显示器枚举失败不中断其他显示器
-                }
-                return true; // 继续枚举
-            },
-            lParam: LPARAM.Null);
+                catch { }
+                return true;
+            }, IntPtr.Zero);
 
         return monitors;
     }
@@ -52,36 +102,35 @@ public sealed class DdcDisplayController
 
         try
         {
-            Thread.Sleep(50); // AD-03: 避让 EDID 查询
-            var physicalMonitors = GetPhysicalMonitors(hMonitor);
-            if (physicalMonitors.Length == 0)
+            Thread.Sleep(50); // AD-03
+
+            if (!GetNumberOfPhysicalMonitorsFromHMONITOR(hMonitor, out var count) || count == 0)
+                return -1;
+
+            var physicalMonitors = new PHYSICAL_MONITOR[count];
+            if (!GetPhysicalMonitorsFromHMONITOR(hMonitor, count, physicalMonitors))
                 return -1;
 
             try
             {
-                uint min = 0, current = 0, max = 0;
-                var result = PInvoke.GetMonitorBrightness(
-                    physicalMonitors[0].hPhysicalMonitor,
-                    ref min,
-                    ref current,
-                    ref max);
-
-                if (result)
+                if (GetMonitorBrightness(physicalMonitors[0].hPhysicalMonitor,
+                        out var min, out var current, out var max))
+                {
                     return NormalizeBrightness(current, min, max);
+                }
             }
             finally
             {
-                DestroyPhysicalMonitors(physicalMonitors);
+                DestroyPhysicalMonitors(count, physicalMonitors);
             }
         }
-        catch
-        {
-            return -1;
-        }
+        catch { }
+
+        return -1;
     }
 
     /// <summary>
-    /// 设置 DDC HighLevel 亮度 (0-100)。返回 true 表示成功。
+    /// 设置 DDC HighLevel 亮度 (0-100)。
     /// </summary>
     public bool SetBrightnessHighLevel(string monitorId, int brightness)
     {
@@ -90,37 +139,35 @@ public sealed class DdcDisplayController
 
         try
         {
-            Thread.Sleep(50); // AD-03: 避让 EDID 查询
-            var physicalMonitors = GetPhysicalMonitors(hMonitor);
-            if (physicalMonitors.Length == 0)
+            Thread.Sleep(50);
+
+            if (!GetNumberOfPhysicalMonitorsFromHMONITOR(hMonitor, out var count) || count == 0)
+                return false;
+
+            var physicalMonitors = new PHYSICAL_MONITOR[count];
+            if (!GetPhysicalMonitorsFromHMONITOR(hMonitor, count, physicalMonitors))
                 return false;
 
             try
             {
-                // 先读取范围，计算目标值
-                uint min = 0, current = 0, max = 100;
-                PInvoke.GetMonitorBrightness(
-                    physicalMonitors[0].hPhysicalMonitor,
-                    ref min, ref current, ref max);
+                GetMonitorBrightness(physicalMonitors[0].hPhysicalMonitor,
+                    out var min, out _, out var max);
 
                 var target = DenormalizeBrightness(brightness, min, max);
-                PInvoke.SetMonitorBrightness(physicalMonitors[0].hPhysicalMonitor, target);
-                return true;
+                return SetMonitorBrightness(physicalMonitors[0].hPhysicalMonitor, target);
             }
             finally
             {
-                DestroyPhysicalMonitors(physicalMonitors);
+                DestroyPhysicalMonitors(count, physicalMonitors);
             }
         }
-        catch
-        {
-            return false;
-        }
+        catch { }
+
+        return false;
     }
 
     /// <summary>
-    /// 设置 DDC LowLevel 亮度（VCP 代码 0x10，直接发送 VCP 命令）。
-    /// 作为 HighLevel 失败后的降级路径。
+    /// 设置 DDC LowLevel 亮度（VCP 代码 0x10）。
     /// </summary>
     public bool SetBrightnessLowLevel(string monitorId, int brightness)
     {
@@ -130,133 +177,85 @@ public sealed class DdcDisplayController
         try
         {
             Thread.Sleep(50);
-            var physicalMonitors = GetPhysicalMonitors(hMonitor);
-            if (physicalMonitors.Length == 0)
+
+            if (!GetNumberOfPhysicalMonitorsFromHMONITOR(hMonitor, out var count) || count == 0)
+                return false;
+
+            var physicalMonitors = new PHYSICAL_MONITOR[count];
+            if (!GetPhysicalMonitorsFromHMONITOR(hMonitor, count, physicalMonitors))
                 return false;
 
             try
             {
-                // VCP code 0x10 = Brightness
-                // 通过 SetVCPFeature 发送原始 VCP 命令
-                uint min = 0, current = 0, max = 100;
-                PInvoke.GetMonitorBrightness(
-                    physicalMonitors[0].hPhysicalMonitor,
-                    ref min, ref current, ref max);
+                GetMonitorBrightness(physicalMonitors[0].hPhysicalMonitor,
+                    out var min, out _, out var max);
 
                 var target = DenormalizeBrightness(brightness, min, max);
-                PInvoke.SetVCPFeature(
-                    physicalMonitors[0].hPhysicalMonitor,
-                    vcpCode: 0x10, // Brightness
-                    newValue: target);
-                return true;
+                return SetVCPFeature(physicalMonitors[0].hPhysicalMonitor, 0x10, target);
             }
             finally
             {
-                DestroyPhysicalMonitors(physicalMonitors);
+                DestroyPhysicalMonitors(count, physicalMonitors);
             }
         }
-        catch
-        {
-            return false;
-        }
+        catch { }
+
+        return false;
     }
 
-    private static MonitorInfo? GetMonitorInfo(HMONITOR hMonitor, int index)
+    // ────────── 私有帮助方法 ──────────
+
+    private static MonitorInfo? GetMonitorInfo(IntPtr hMonitor, int index)
     {
-        var physicalMonitors = GetPhysicalMonitors(hMonitor);
-        if (physicalMonitors.Length == 0)
+        if (!GetNumberOfPhysicalMonitorsFromHMONITOR(hMonitor, out var count) || count == 0)
+            return null;
+
+        var physicalMonitors = new PHYSICAL_MONITOR[count];
+        if (!GetPhysicalMonitorsFromHMONITOR(hMonitor, count, physicalMonitors))
             return null;
 
         try
         {
-            uint min = 0, current = 0, max = 0;
-            var hasBrightness = PInvoke.GetMonitorBrightness(
+            var hasBrightness = GetMonitorBrightness(
                 physicalMonitors[0].hPhysicalMonitor,
-                ref min, ref current, ref max);
+                out var min, out var current, out var max);
 
             return new MonitorInfo
             {
-                Id = $"ddc_{hMonitor.Value:X8}",
-                Name = physicalMonitors[0].szPhysicalMonitorDescription.ToString(),
+                Id = $"ddc_{hMonitor:X8}",
+                Name = physicalMonitors[0].szPhysicalMonitorDescription,
                 CurrentBrightness = hasBrightness ? NormalizeBrightness(current, min, max) : -1,
                 Mode = hasBrightness ? BrightnessMode.DdcHighLevel : BrightnessMode.Gamma,
                 IsPrimary = index == 0,
                 MonitorIndex = index
             };
         }
-        catch
-        {
-            return null;
-        }
         finally
         {
-            DestroyPhysicalMonitors(physicalMonitors);
+            DestroyPhysicalMonitors(count, physicalMonitors);
         }
     }
 
-    private static unsafe Windows.Win32.Devices.Display.PHYSICAL_MONITOR[] GetPhysicalMonitors(HMONITOR hMonitor)
-    {
-        uint count = 0;
-        if (!PInvoke.GetNumberOfPhysicalMonitorsFromHMONITOR(hMonitor, &count))
-            return [];
-
-        if (count == 0)
-            return [];
-
-        var monitors = new Windows.Win32.Devices.Display.PHYSICAL_MONITOR[count];
-        fixed (Windows.Win32.Devices.Display.PHYSICAL_MONITOR* pMonitors = monitors)
-        {
-            if (!PInvoke.GetPhysicalMonitorsFromHMONITOR(hMonitor, count, pMonitors))
-                return [];
-        }
-        return monitors;
-    }
-
-    /// <summary>
-    /// AD-03: 必须在 finally 块中保证调用。
-    /// </summary>
-    private static unsafe void DestroyPhysicalMonitors(
-        Windows.Win32.Devices.Display.PHYSICAL_MONITOR[] monitors)
-    {
-        fixed (Windows.Win32.Devices.Display.PHYSICAL_MONITOR* pMonitors = monitors)
-        {
-            PInvoke.DestroyPhysicalMonitors((uint)monitors.Length, pMonitors);
-        }
-    }
-
-    /// <summary>
-    /// 将 DDC 物理亮度值标准化为 0-100。
-    /// </summary>
     private static int NormalizeBrightness(uint current, uint min, uint max)
     {
-        if (max <= min)
-            return (int)Math.Clamp(current, 0, 100);
+        if (max <= min) return (int)Math.Clamp(current, 0, 100);
         return (int)Math.Round((double)(current - min) / (max - min) * 100);
     }
 
-    /// <summary>
-    /// 将 0-100 亮度值映射回 DDC 物理范围。
-    /// </summary>
     private static uint DenormalizeBrightness(int brightness, uint min, uint max)
     {
-        if (max <= min)
-            return (uint)Math.Clamp(brightness, 0, 100);
+        if (max <= min) return (uint)Math.Clamp(brightness, 0, 100);
         return (uint)(min + (brightness / 100.0) * (max - min));
     }
 
-    private static bool TryParseMonitorId(string monitorId, out HMONITOR hMonitor)
+    private static bool TryParseMonitorId(string monitorId, out IntPtr hMonitor)
     {
-        hMonitor = HMONITOR.Null;
+        hMonitor = IntPtr.Zero;
         if (!monitorId.StartsWith("ddc_") || monitorId.Length < 5)
             return false;
 
         var hexPart = monitorId[4..];
-        if (nint.TryParse(hexPart, System.Globalization.NumberStyles.HexNumber,
-                null, out var handle))
-        {
-            hMonitor = new HMONITOR(handle);
-            return hMonitor != HMONITOR.Null;
-        }
-        return false;
+        return long.TryParse(hexPart, System.Globalization.NumberStyles.HexNumber,
+            null, out var handle) && (hMonitor = (IntPtr)handle) != IntPtr.Zero;
     }
 }

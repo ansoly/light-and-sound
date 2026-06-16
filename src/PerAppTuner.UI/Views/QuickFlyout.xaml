@@ -31,18 +31,20 @@
 
             <!-- 亮度区块 -->
             <Expander Header="显示器亮度" IsExpanded="True" Margin="4">
-                <ItemsControl ItemsSource="{Binding Monitors}">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate DataType="{x:Type vm:MonitorBrightnessViewModel}">
-                            <controls:MonitorBrightnessItem />
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-                <TextBlock Text="未检测到外接显示器"
-                           Foreground="Gray"
-                           FontSize="12"
-                           Margin="8"
-                           Visibility="{Binding Monitors.Count, Converter={StaticResource ZeroToVisible}}" />
+                <StackPanel>
+                    <ItemsControl ItemsSource="{Binding Monitors}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:MonitorBrightnessViewModel}">
+                                <controls:MonitorBrightnessItem />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Text="未检测到外接显示器"
+                               Foreground="Gray"
+                               FontSize="12"
+                               Margin="8"
+                               Visibility="{Binding Monitors.Count, Converter={StaticResource ZeroToVisible}}" />
+                </StackPanel>
             </Expander>
 
             <!-- 底部操作 -->

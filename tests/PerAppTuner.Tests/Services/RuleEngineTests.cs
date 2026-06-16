@@ -97,11 +97,11 @@ public class RuleEngineTests
         var rule = CreateRule("Chrome Rule", "chrome.exe");
         _configMock.Setup(c => c.LoadAsync<List<Rule>>("Rules", It.IsAny<CancellationToken>()))
             .ReturnsAsync(new List<Rule> { rule });
-        _audioMock.Setup(a => a.GetDefaultDeviceIdAsync())
+        _audioMock.Setup(a => a.GetDefaultDeviceIdAsync(It.IsAny<AudioDeviceType>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync("original_device");
-        _displayMock.Setup(d => d.GetMonitorsAsync())
+        _displayMock.Setup(d => d.GetMonitorsAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new List<MonitorInfo>());
-        _audioMock.Setup(a => a.SetDefaultDeviceAsync(It.IsAny<string>()))
+        _audioMock.Setup(a => a.SetDefaultDeviceAsync(It.IsAny<string>(), It.IsAny<AudioDeviceType>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
 
         var engine = CreateEngine();
@@ -123,11 +123,11 @@ public class RuleEngineTests
         var rule = CreateRule("Chrome Rule", "Chrome.Exe");
         _configMock.Setup(c => c.LoadAsync<List<Rule>>("Rules", It.IsAny<CancellationToken>()))
             .ReturnsAsync(new List<Rule> { rule });
-        _audioMock.Setup(a => a.GetDefaultDeviceIdAsync())
+        _audioMock.Setup(a => a.GetDefaultDeviceIdAsync(It.IsAny<AudioDeviceType>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync("dev");
-        _displayMock.Setup(d => d.GetMonitorsAsync())
+        _displayMock.Setup(d => d.GetMonitorsAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new List<MonitorInfo>());
-        _audioMock.Setup(a => a.SetDefaultDeviceAsync(It.IsAny<string>()))
+        _audioMock.Setup(a => a.SetDefaultDeviceAsync(It.IsAny<string>(), It.IsAny<AudioDeviceType>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
 
         var engine = CreateEngine();
@@ -186,11 +186,11 @@ public class RuleEngineTests
         var rule = CreateRule("Dedup Rule", "music.exe");
         _configMock.Setup(c => c.LoadAsync<List<Rule>>("Rules", It.IsAny<CancellationToken>()))
             .ReturnsAsync(new List<Rule> { rule });
-        _audioMock.Setup(a => a.GetDefaultDeviceIdAsync())
+        _audioMock.Setup(a => a.GetDefaultDeviceIdAsync(It.IsAny<AudioDeviceType>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync("dev");
-        _displayMock.Setup(d => d.GetMonitorsAsync())
+        _displayMock.Setup(d => d.GetMonitorsAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new List<MonitorInfo>());
-        _audioMock.Setup(a => a.SetDefaultDeviceAsync(It.IsAny<string>()))
+        _audioMock.Setup(a => a.SetDefaultDeviceAsync(It.IsAny<string>(), It.IsAny<AudioDeviceType>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
 
         var engine = CreateEngine();
@@ -237,11 +237,11 @@ public class RuleEngineTests
         var rule = CreateRule("Resume Rule", "app.exe");
         _configMock.Setup(c => c.LoadAsync<List<Rule>>("Rules", It.IsAny<CancellationToken>()))
             .ReturnsAsync(new List<Rule> { rule });
-        _audioMock.Setup(a => a.GetDefaultDeviceIdAsync())
+        _audioMock.Setup(a => a.GetDefaultDeviceIdAsync(It.IsAny<AudioDeviceType>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync("dev");
-        _displayMock.Setup(d => d.GetMonitorsAsync())
+        _displayMock.Setup(d => d.GetMonitorsAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new List<MonitorInfo>());
-        _audioMock.Setup(a => a.SetDefaultDeviceAsync(It.IsAny<string>()))
+        _audioMock.Setup(a => a.SetDefaultDeviceAsync(It.IsAny<string>(), It.IsAny<AudioDeviceType>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
 
         var engine = CreateEngine();
@@ -267,11 +267,11 @@ public class RuleEngineTests
     public async Task Given_EnabledRule_When_ManualTrigger_Then_ReturnsTrueAndActivates()
     {
         var rule = CreateRule();
-        _audioMock.Setup(a => a.GetDefaultDeviceIdAsync())
+        _audioMock.Setup(a => a.GetDefaultDeviceIdAsync(It.IsAny<AudioDeviceType>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync("dev");
-        _displayMock.Setup(d => d.GetMonitorsAsync())
+        _displayMock.Setup(d => d.GetMonitorsAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new List<MonitorInfo>());
-        _audioMock.Setup(a => a.SetDefaultDeviceAsync(It.IsAny<string>()))
+        _audioMock.Setup(a => a.SetDefaultDeviceAsync(It.IsAny<string>(), It.IsAny<AudioDeviceType>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
 
         var engine = CreateEngine();
@@ -298,11 +298,11 @@ public class RuleEngineTests
     public async Task Given_AlreadyActiveRule_When_ManualTrigger_Then_ReturnsFalse()
     {
         var rule = CreateRule();
-        _audioMock.Setup(a => a.GetDefaultDeviceIdAsync())
+        _audioMock.Setup(a => a.GetDefaultDeviceIdAsync(It.IsAny<AudioDeviceType>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync("dev");
-        _displayMock.Setup(d => d.GetMonitorsAsync())
+        _displayMock.Setup(d => d.GetMonitorsAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new List<MonitorInfo>());
-        _audioMock.Setup(a => a.SetDefaultDeviceAsync(It.IsAny<string>()))
+        _audioMock.Setup(a => a.SetDefaultDeviceAsync(It.IsAny<string>(), It.IsAny<AudioDeviceType>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
 
         var engine = CreateEngine();
@@ -365,11 +365,11 @@ public class RuleEngineTests
         var rule = CreateRule("ExitRule", "notepad.exe");
         _configMock.Setup(c => c.LoadAsync<List<Rule>>("Rules", It.IsAny<CancellationToken>()))
             .ReturnsAsync(new List<Rule> { rule });
-        _audioMock.Setup(a => a.GetDefaultDeviceIdAsync())
+        _audioMock.Setup(a => a.GetDefaultDeviceIdAsync(It.IsAny<AudioDeviceType>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync("original_device");
-        _displayMock.Setup(d => d.GetMonitorsAsync())
+        _displayMock.Setup(d => d.GetMonitorsAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new List<MonitorInfo>());
-        _audioMock.Setup(a => a.SetDefaultDeviceAsync(It.IsAny<string>()))
+        _audioMock.Setup(a => a.SetDefaultDeviceAsync(It.IsAny<string>(), It.IsAny<AudioDeviceType>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
 
         var engine = CreateEngine();

@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Input;
 using Microsoft.Win32;
+using PerAppTuner.Core.Models;
 using PerAppTuner.Infrastructure.Windows.Process;
 using PerAppTuner.UI.ViewModels;
 
@@ -21,13 +22,13 @@ public partial class RuleEditorWindow : Window
 
         _viewModel.DeleteRequested += () =>
         {
-            var result = MessageBox.Show(
+            var result = System.Windows.MessageBox.Show(
                 $"确认删除规则 \"{_viewModel.RuleName}\"？",
                 "删除规则",
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Question);
+                System.Windows.MessageBoxButton.YesNo,
+                System.Windows.MessageBoxImage.Question);
 
-            if (result == MessageBoxResult.Yes)
+            if (result == System.Windows.MessageBoxResult.Yes)
             {
                 WasDeleted = true;
                 DialogResult = false;
@@ -65,7 +66,7 @@ public partial class RuleEditorWindow : Window
 
     private void OnBrowseExe(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFileDialog
+        var dialog = new Microsoft.Win32.OpenFileDialog
         {
             Filter = "可执行文件 (*.exe)|*.exe",
             Title = "选择应用程序"

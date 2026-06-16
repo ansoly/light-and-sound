@@ -43,10 +43,10 @@ public sealed class User32HotkeyService : IHotkeyService, IDisposable
         var modifiers = MapModifiers(binding.Modifiers);
         var key = (uint)binding.Key;
 
-        var result = Windows.Win32.PInvoke.RegisterHotKey(
-            new Windows.Win32.Foundation.HWND(_hwnd),
+        var result = global::Windows.Win32.PInvoke.RegisterHotKey(
+            new global::Windows.Win32.Foundation.HWND(_hwnd),
             id,
-            (Windows.Win32.UI.Input.KeyboardAndMouse.HOT_KEY_MODIFIERS)modifiers,
+            (global::Windows.Win32.UI.Input.KeyboardAndMouse.HOT_KEY_MODIFIERS)modifiers,
             key);
 
         if (result)
@@ -63,8 +63,8 @@ public sealed class User32HotkeyService : IHotkeyService, IDisposable
         var id = _bindings.FirstOrDefault(kv => kv.Value.ActionId == binding.ActionId).Key;
         if (id != 0)
         {
-            Windows.Win32.PInvoke.UnregisterHotKey(
-                new Windows.Win32.Foundation.HWND(_hwnd), id);
+            global::Windows.Win32.PInvoke.UnregisterHotKey(
+                new global::Windows.Win32.Foundation.HWND(_hwnd), id);
             _bindings.Remove(id);
         }
     }
@@ -75,8 +75,8 @@ public sealed class User32HotkeyService : IHotkeyService, IDisposable
     {
         foreach (var id in _bindings.Keys.ToList())
         {
-            Windows.Win32.PInvoke.UnregisterHotKey(
-                new Windows.Win32.Foundation.HWND(_hwnd), id);
+            global::Windows.Win32.PInvoke.UnregisterHotKey(
+                new global::Windows.Win32.Foundation.HWND(_hwnd), id);
         }
         _bindings.Clear();
     }

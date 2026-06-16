@@ -27,7 +27,7 @@ public partial class HotkeySettingsWindow : Window
         }
     }
 
-    private async void OnKeyDown(object sender, KeyEventArgs e)
+    private async void OnKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
         // 查找正在录制的项
         var capturing = _viewModel.Bindings.FirstOrDefault(b => b.IsCapturing);

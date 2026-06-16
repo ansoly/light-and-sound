@@ -86,13 +86,14 @@ public class ConfigStoreTests : IDisposable
     }
 
     [Fact]
-    public async Task Given_NoSavedData_When_Load_Then_ReturnsNull()
+    public async Task Given_NoSavedData_When_Load_Then_ReturnsEmptyList()
     {
         var store = CreateStore();
 
         var result = await store.LoadAsync<List<Rule>>("Rules");
 
-        result.Should().BeNull();
+        result.Should().NotBeNull();
+        result.Should().BeEmpty("无配置文件时返回空列表（默认 ConfigRoot）而非 null");
     }
 
     // ────────── 字段缺失 / 版本升级 ──────────

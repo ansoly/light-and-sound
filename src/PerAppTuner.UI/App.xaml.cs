@@ -12,7 +12,7 @@ using PerAppTuner.UI.Views;
 
 namespace PerAppTuner.UI;
 
-public partial class App : Application
+public partial class App : System.Windows.Application
 {
     private IHost? _host;
     private SingleInstanceManager? _singleInstanceManager;

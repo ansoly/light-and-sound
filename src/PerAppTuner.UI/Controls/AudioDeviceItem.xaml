@@ -25,7 +25,7 @@
                        TextTrimming="CharacterEllipsis" />
             <TextBlock Text="默认"
                        FontSize="10"
-                       Foreground="{StaticResource {x:Static SystemColors.AccentBrushKey}}"
+                       Foreground="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}"
                        Visibility="{Binding IsDefault, Converter={StaticResource BoolToVisibility}}" />
         </StackPanel>
 
